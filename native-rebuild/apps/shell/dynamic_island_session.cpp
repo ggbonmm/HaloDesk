@@ -342,25 +342,35 @@ struct DynamicIslandSession::Impl {
         if (stopped) return false;
         const auto found = FindHistoryEntry(id);
         if (found == reminderHistory.end()) return false;
+        // Opening an entry from history counts as reading it: the row is
+        // removed whether navigation succeeds or the island falls back to
+        // showing its detail page. Capture destinations before removal.
         const auto kind = found->kind;
-        if (kind == "qq" || kind == "wechat") return notificationReceiver.OpenApp(kind, NotificationOpenOrigin::History);
-        if (kind == "system" && !found->appId.empty())
-            return notificationReceiver.OpenSystemApp(found->appId);
-        if (kind == "todo" && !found->taskId.empty() && options.todos.openTask) {
-            const auto taskId = found->taskId;
+        const auto appId = found->appId;
+        const auto taskId = found->taskId;
+        bool navigated = false;
+        if (kind == "qq" || kind == "wechat")
+            navigated = notificationReceiver.OpenApp(kind, NotificationOpenOrigin::History);
+        else if (kind == "system" && !appId.empty())
+            navigated = notificationReceiver.OpenSystemApp(appId);
+        else if (kind == "todo" && !taskId.empty() && options.todos.openTask) {
             options.todos.openTask(taskId);
-            return true;
+            navigated = true;
+        } else {
+            std::function<void()> launch;
+            if (kind == "update") launch = options.openUpdateSettings;
+            else if (kind == "todo") launch = options.todos.openCalendar;
+            else if (kind == "pomodoro") launch = options.openPomodoroSettings;
+            else if (kind == "countdown") launch = options.openCountdownSettings;
+            else if (kind == "severe" || kind == "rain" || kind == "temperature") launch = options.openWeatherSettings;
+            else launch = options.openReminderSettings;
+            if (launch) {
+                launch();
+                navigated = true;
+            }
         }
-        std::function<void()> launch;
-        if (kind == "update") launch = options.openUpdateSettings;
-        else if (kind == "todo") launch = options.todos.openCalendar;
-        else if (kind == "pomodoro") launch = options.openPomodoroSettings;
-        else if (kind == "countdown") launch = options.openCountdownSettings;
-        else if (kind == "severe" || kind == "rain" || kind == "temperature") launch = options.openWeatherSettings;
-        else launch = options.openReminderSettings;
-        if (!launch) return false;
-        launch();
-        return true;
+        DeleteHistoryEntry(id);
+        return navigated;
     }
     void DeleteHistoryEntry(std::uint64_t id) {
         if (stopped) return;
@@ -406,26 +416,47 @@ struct DynamicIslandSession::Impl {
         reminderHistoryView = std::move(rows);
         EachWindow([&](auto& target) { AttachHistory(target); });
     }
-    std::function<void()> RecordWhenShown(std::string kind, std::wstring_view title, std::wstring_view body,
+    // One history row's lifecycle: `shown` records it (once), `opened`
+    // removes it again when the user actually opens the capsule. Notices
+    // that expire, are dismissed or are coalesced away never call `opened`,
+    // so their rows stay for later. Each notice gets its own recorder, so
+    // a coalesced burst keeps one row per message and opening the capsule
+    // removes only the row of the message it currently shows.
+    struct HistoryRecorder {
+        std::function<void()> shown;
+        std::function<void()> opened;
+    };
+    HistoryRecorder RecordWhenShown(std::string kind, std::wstring_view title, std::wstring_view body,
                                          std::string_view taskId = {}, std::wstring_view appName = {},
                                          std::wstring_view appId = {}, std::string iconKey = {},
                                          std::shared_ptr<const WidgetBitmap> iconBitmap = nullptr) {
         const auto savedTitle = HistoryText(title, 128);
         if (!FindHistorySource(kind) || savedTitle.empty()) return {};
-        auto first = std::make_shared<bool>(true);
-        return [this, first, kind = std::move(kind), savedTitle, savedBody = HistoryText(body, 512),
+        struct State { bool recorded = false; bool opened = false; std::uint64_t id = 0; };
+        auto state = std::make_shared<State>();
+        HistoryRecorder recorder;
+        recorder.shown = [this, state, kind, savedTitle, savedBody = HistoryText(body, 512),
                 savedTaskId = BoundedTaskId(taskId), savedAppName = HistoryText(appName, 64),
                 savedAppId = HistoryText(appId, 256), savedIconKey = std::move(iconKey),
                 savedIconBitmap = std::move(iconBitmap)] {
-            if (stopped || !std::exchange(*first, false)) return;
+            if (stopped || std::exchange(state->recorded, true)) return;
             const auto shownAt = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
-            reminderHistory.push_front({kind, savedTitle, savedBody, shownAt, savedTaskId, ++nextReminderId,
+            state->id = ++nextReminderId;
+            reminderHistory.push_front({kind, savedTitle, savedBody, shownAt, savedTaskId, state->id,
                 savedAppName, savedAppId, savedIconKey, savedIconBitmap});
             if (reminderHistory.size() > MaxHistoryEntries) reminderHistory.pop_back();
             SaveHistory();
             SyncHistory();
+            // Opened before it was ever recorded (should not happen for a
+            // capsule): do not leave a read row behind.
+            if (state->opened) DeleteHistoryEntry(state->id);
         };
+        recorder.opened = [this, state] {
+            if (stopped || std::exchange(state->opened, true)) return;
+            if (state->id) DeleteHistoryEntry(state->id);
+        };
+        return recorder;
     }
     static std::string HistoryKind(const IslandNotification& notice) {
         // Generic system toasts carry icon "lume" (or "wechat" for WeChat
@@ -455,9 +486,12 @@ struct DynamicIslandSession::Impl {
         // history, body included, so a burst can be found afterwards.
         // Message notices are recorded when queued (below); the rest
         // record when actually shown.
-        if (!notice.shown)
-            notice.shown = RecordWhenShown(HistoryKind(notice), notice.title, notice.body, {},
+        if (!notice.shown) {
+            auto recorder = RecordWhenShown(HistoryKind(notice), notice.title, notice.body, {},
                 notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap);
+            notice.shown = std::move(recorder.shown);
+            if (!notice.opened) notice.opened = std::move(recorder.opened);
+        }
         if (const auto decision = DoNotDisturbFor(HistoryKind(notice)); decision.silenced) {
             // Became active while queued (or a direct caller): record and
             // consume instead of popping or deferring past the window.
@@ -981,9 +1015,11 @@ struct DynamicIslandSession::Impl {
     void QueueNotification(IslandNotification notice,std::uint64_t lifetimeMs=120000){
         if (const auto decision = DoNotDisturbFor(HistoryKind(notice)); decision.silenced) {
             // Silenced notices never pop, but still land in message history.
-            if (auto record = RecordWhenShown(HistoryKind(notice), notice.title, notice.body, {},
-                    notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap))
-                record();
+            // Silenced notices are never opened, so their rows stay.
+            if (auto recorder = RecordWhenShown(HistoryKind(notice), notice.title, notice.body, {},
+                    notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap);
+                recorder.shown)
+                recorder.shown();
             diag::Log("island-notifications", std::string("dnd-silenced type=") + notice.icon +
                 (decision.manual ? " reason=manual" : " reason=schedule"));
             return;
@@ -993,9 +1029,10 @@ struct DynamicIslandSession::Impl {
         // burst before it ever reached the history page.
         const auto kind = HistoryKind(notice);
         if (kind == "system" || kind == "qq" || kind == "wechat" || kind == "battery") {
-            if (auto record = RecordWhenShown(kind, notice.title, notice.body, {},
-                    notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap))
-                record();
+            auto recorder = RecordWhenShown(kind, notice.title, notice.body, {},
+                notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap);
+            if (recorder.shown) recorder.shown();
+            notice.opened = std::move(recorder.opened);
             notice.shown = [recorded = true] { (void)recorded; };
         }
         pendingNotifications.erase(std::remove_if(pendingNotifications.begin(),pendingNotifications.end(),[&](const auto& entry){
@@ -1679,16 +1716,18 @@ void DynamicIslandSession::SetEnglish(bool english){
 void DynamicIslandSession::Shutdown(){impl_->Shutdown();}
 bool DynamicIslandSession::ShowNotice(const std::string& id,const std::wstring& title,const std::wstring& time){
     if(impl_->stopped||!impl_->prefs.enabled||impl_->doNotDisturb)return false;
-    const auto record=impl_->RecordWhenShown("todo",title,time,id);
+    auto recorder=impl_->RecordWhenShown("todo",title,time,id);
     if(impl_->DoNotDisturbFor("todo").silenced){
         // Consumed into history; returning false would fall back to a popup
         // window and defeat the quiet period.
-        if(record)record();
+        if(recorder.shown)recorder.shown();
         diag::Log("island-notifications","dnd-silenced type=todo");
         return true;
     }
     bool shown=false;
-    impl_->EachWindow([&](auto& target){shown=target.ShowNotice(id,title,time,record)||shown;});
+    impl_->EachWindow([&](auto& target){
+        shown=target.ShowNotice(id,title,time,recorder.shown,recorder.opened)||shown;
+    });
     return shown;
 }
 void DynamicIslandSession::SetDoNotDisturb(bool enabled){
@@ -1707,15 +1746,15 @@ void DynamicIslandSession::ShowClipboardHistory(){
     impl_->TriggerClipboardQuick();
 }
 void DynamicIslandSession::RecordTodoReminder(const std::wstring& title, const std::wstring& time, const std::string& taskId) {
-    const auto record = impl_->RecordWhenShown("todo", title, time, taskId);
-    if (record) record();
+    const auto recorder = impl_->RecordWhenShown("todo", title, time, taskId);
+    if (recorder.shown) recorder.shown();
 }
 void DynamicIslandSession::RecordPomodoroReminder(pomodoro::Phase phase) {
     const wchar_t* title = phase == pomodoro::Phase::Focus
         ? (impl_->english ? L"Focus session complete" : L"专注结束")
         : (impl_->english ? L"Break complete" : L"休息结束");
-    const auto record = impl_->RecordWhenShown("pomodoro", title, {});
-    if (record) record();
+    const auto recorder = impl_->RecordWhenShown("pomodoro", title, {});
+    if (recorder.shown) recorder.shown();
 }
 bool DynamicIslandSession::UpdateRemindersEnabled() const {
     return !impl_->stopped && impl_->notificationsEnabled && impl_->notificationPreferences.Snapshot().updateEnabled;
