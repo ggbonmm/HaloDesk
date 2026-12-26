@@ -29,13 +29,13 @@ jobs:
         shell: cmd
         run: |
           chcp 65001
-          cmake --build build-artifacts/native-rebuild/release --target LumeShell LumeIconHost LumeSetupShutdown lume-material-dll lume-system-media-selection-test
+          cmake --build build-artifacts/native-rebuild/release --target LumeShell LumeIconHost LumeSetupShutdown lume-material-dll lume-system-media-selection-test lume-netease-elog-test
 
       - name: Run media selection test
         shell: cmd
         run: |
           chcp 65001
-          ctest --test-dir build-artifacts/native-rebuild/release -R system-media-selection --output-on-failure
+          ctest --test-dir build-artifacts/native-rebuild/release -R "system-media-selection|netease-elog" --output-on-failure
 
       - name: Run UI tests
         shell: pwsh
@@ -54,4 +54,5 @@ jobs:
             build-artifacts/native-rebuild/release/ui
             build-artifacts/native-rebuild/release/taskbar-runtime
             build-artifacts/native-rebuild/release/Assets
+            build-artifacts/native-rebuild/release/notification-identity
           if-no-files-found: warn
