@@ -348,7 +348,7 @@ struct FileShelfWindow::Impl {
         int y = static_cast<int>(work.top) +
                 (static_cast<int>(work.bottom - work.top) - size.cy) / 3;
         y = std::clamp(y, static_cast<int>(work.top),
-                       (std::max)(static_cast<int>(work.top), static_cast<int>(work.bottom) - size.cy));
+                       (std::max)(static_cast<int>(work.top), static_cast<int>(work.bottom) - static_cast<int>(size.cy)));
         SetWindowPos(hwnd, HWND_TOPMOST, x, y, size.cx, size.cy, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         const int radius = Scale(expanded ? 14 : 8);
         SetWindowRgn(hwnd, CreateRoundRectRgn(0, 0, size.cx + 1, size.cy + 1, radius * 2, radius * 2), TRUE);
