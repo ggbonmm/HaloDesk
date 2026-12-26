@@ -61,6 +61,18 @@ const materials=()=>[['liquid-glass',t('液态玻璃','Liquid glass')],['frosted
 // fine-tunes afterwards. Glass values use the dock scope keys from
 // glass-settings-protocol.js.
 export const dockStyles=()=>[
+  // Recommended liquid glass, tuned after the iOS look: strong edge
+  // refraction and fresnel rim light, moderate blur so wallpaper
+  // colours still bend through, barely-there white tint, a soft
+  // top glare and a wide, gentle shadow.
+  {id:'liquid-recommended',label:t('液态玻璃·推荐','Liquid glass · Recommended'),
+    desc:t('高折射边缘 · 适中模糊 · 微 tint','Strong refraction, moderate blur, faint tint'),
+    dock:{material:'liquid-glass',iconScale:100,iconSpacing:12,reflection:false},
+    glass:{cornerRadius:30,refThickness:28,refFactor:1.6,refDistance:0.06,refDispersion:9,
+      blurRadius:24,tintRed:255,tintGreen:255,tintBlue:255,tintAlpha:0.06,
+      glareFactor:75,glareRange:38,glareHardness:28,
+      fresnelFactor:34,fresnelRange:36,fresnelHardness:26,
+      darkEdgeFactor:20,darkEdgeWidth:1.2,shadowFactor:18,shadowExpand:40}},
   {id:'clear-glass',label:t('通透玻璃','Clear glass'),
     desc:t('液态玻璃 · 标准图标 · 宽松间距','Liquid glass, standard icons, airy spacing'),
     dock:{material:'liquid-glass',iconScale:100,iconSpacing:12,reflection:false},
