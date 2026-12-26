@@ -1,0 +1,55 @@
+name: Build and test (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure (CMake preset windows-release)
+        shell: cmd
+        run: |
+          chcp 65001
+          cmake -S native-rebuild -B build-artifacts/native-rebuild/release --preset windows-release
+
+      - name: Build main targets and media selection test
+        shell: cmd
+        run: |
+          chcp 65001
+          cmake --build build-artifacts/native-rebuild/release --target LumeShell LumeIconHost LumeSetupShutdown lume-material-dll lume-system-media-selection-test
+
+      - name: Run media selection test
+        shell: cmd
+        run: |
+          chcp 65001
+          ctest --test-dir build-artifacts/native-rebuild/release -R system-media-selection --output-on-failure
+
+      - name: Run UI tests
+        shell: pwsh
+        working-directory: native-rebuild/ui
+        run: node --test tests/desktop-layouts.test.js tests/halodesk-ui.test.js tests/dock.test.js tests/behavior.test.js
+
+      - name: Upload built program
+        uses: actions/upload-artifact@v4
+        with:
+          name: george-desktop-build
+          path: |
+            build-artifacts/native-rebuild/release/HaloDesk.exe
+            build-artifacts/native-rebuild/release/HaloDeskIconHost.exe
+            build-artifacts/native-rebuild/release/LumeGlass.dll
+            build-artifacts/native-rebuild/release/WebView2Loader.dll
+            build-artifacts/native-rebuild/release/ui
+            build-artifacts/native-rebuild/release/taskbar-runtime
+            build-artifacts/native-rebuild/release/Assets
+          if-no-files-found: warn
