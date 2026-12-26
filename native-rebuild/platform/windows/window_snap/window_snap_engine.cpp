@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "platform/windows/window_snap/window_snap_engine.h"
 
 #include <dwmapi.h>
