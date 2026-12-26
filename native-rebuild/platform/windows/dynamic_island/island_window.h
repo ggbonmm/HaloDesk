@@ -68,6 +68,12 @@ struct IslandNotification {
     // them. Empty for built-in reminders (labelled by icon kind).
     std::wstring historyApp{};
     std::wstring historyAppId{};
+    // Invoked once when the user actually opens this capsule: clicking it
+    // to activate the source app, or expanding it into the detail page.
+    // Expiry, coalescing replacement and dismissal never invoke it, so the
+    // session can drop the history row only for notices that were read.
+    // (Kept last: call sites aggregate-initialize positionally.)
+    std::function<void()> opened{};
 };
 enum class IslandSize { Small, Standard, Large };
 enum class IslandShape { Standard, Capsule };
@@ -214,7 +220,7 @@ public:
     // island cannot show it now (stopped, stepping aside for a fullscreen app,
     // or in the desktop layer where windows may cover it).
     bool ShowNotice(const std::string& taskId, const std::wstring& title, const std::wstring& time,
-                    std::function<void()> shown = {});
+                    std::function<void()> shown = {}, std::function<void()> opened = {});
     // Briefly appears above ordinary applications, without activation or a
     // permanent layering change. Returns false while notifications are blocked.
     bool ShowNotification(const IslandNotification&);

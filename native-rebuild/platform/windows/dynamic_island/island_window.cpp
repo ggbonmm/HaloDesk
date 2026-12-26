@@ -334,6 +334,7 @@ struct IslandWindow::Impl {
         std::function<void()> shown{};
         std::function<void()> dismiss{};
         bool update = false;
+        std::function<void()> opened{};
     };
     std::optional<Notice> notice;
     bool notificationDetail = false;
@@ -344,6 +345,10 @@ struct IslandWindow::Impl {
     std::function<void()> clearHistory;
     float historyScroll = 0;
     std::uint64_t historyDetail = 0;
+    // Snapshot of the entry being read in detail. Opening an entry removes
+    // it from history at once, so the detail page cannot rely on the live
+    // list still containing it.
+    std::optional<IslandHistoryEntry> historyDetailEntry;
     float historyDetailScroll = 0, historyDetailHeight = 0;
     struct HistoryAction {
         WidgetRect bounds;
@@ -2231,13 +2236,15 @@ struct IslandWindow::Impl {
     void OpenNotificationDetail() {
         if (!notice || !notice->transient || notice->activate || notice->voiceCaption || notificationDetail) return;
         notificationDetail = true;
+        // Expanding into the detail page counts as reading the notice.
+        if (const auto opened = std::exchange(notice->opened, {})) opened();
         notificationScroll = notificationContentHeight = 0;
         // Preserve the capsule's existing delivery timer and hover grace period.
         // Opening the reminder does not create another delivery or history entry.
         Expand(true);
     }
     bool ShowNotice(const std::string& id, const std::wstring& title, const std::wstring& time,
-                    std::function<void()> shown) {
+                    std::function<void()> shown, std::function<void()> opened) {
         // In the desktop layer windows may cover the island, so the reminder
         // would count as delivered unseen; the normal popup takes it instead.
         if (!hwnd || doNotDisturb || suppressed || window_layer::Suppressed(hwnd)) return false;
@@ -2254,10 +2261,12 @@ struct IslandWindow::Impl {
         if (waiting) {
             queued.push_back(next);
             queued.back().shown = std::move(shown);
+            queued.back().opened = std::move(opened);
             return true;
         }
         notice = next;
         notice->shown = std::move(shown);
+        notice->opened = std::move(opened);
         if (expanded) Expand(false);
         ArmNotice();
         return true;
@@ -2345,7 +2354,7 @@ struct IslandWindow::Impl {
         Notice next{value.id, value.body.substr(0, 512), value.title.substr(0, 128), true, value.activate,
             GetTickCount64() + 60000, value.iconBitmap ? value.iconBitmap : notificationIcons.Load(value.icon),value.coalesceKey,
             std::clamp(value.durationMs, 1000u, 60000u), value.presented, false, value.audioLevel, value.audioPlaying,
-            value.voiceCaption, value.shown, value.dismiss, value.icon == "update"};
+            value.voiceCaption, value.shown, value.dismiss, value.icon == "update", value.opened};
         if (value.immediate && (!notice || notice->id != next.id)) {
             // Timed voice reminders show at their scheduled instant. Preserve
             // ordinary content to resume afterwards, without replaying a voice.
@@ -2378,13 +2387,20 @@ struct IslandWindow::Impl {
             next.audioLevel = notice->audioLevel;
             next.audioPlaying = notice->audioPlaying;
             next.voiceCaption = notice->voiceCaption;
+            // Same notice refreshed in place: its history row is the one
+            // already recorded, so opening must still remove that row.
+            next.shown = notice->shown;
+            next.opened = notice->opened;
             notice = std::move(next); Place(); return true;
         }
         const auto duplicate = std::find_if(queued.begin(), queued.end(), [&](const Notice& item) {
             return item.transient && item.id == next.id;
         });
         if (duplicate != queued.end()) {
-            next.expiresAt = duplicate->expiresAt; *duplicate = std::move(next); return true;
+            next.expiresAt = duplicate->expiresAt;
+            next.shown = duplicate->shown;
+            next.opened = duplicate->opened;
+            *duplicate = std::move(next); return true;
         }
         if (notice) {
             if (queued.size() >= static_cast<std::size_t>(MaxReminders)) return false;
@@ -2465,6 +2481,8 @@ struct IslandWindow::Impl {
     }
     void SetHistoryDetail(std::uint64_t id) {
         historyDetail = id;
+        historyDetailEntry.reset();
+        if (const auto* entry = HistoryEntry(id)) historyDetailEntry = *entry;
         historyDetailScroll = historyDetailHeight = 0;
         historyActions.clear();
         pressed = hoverHit = -1;
@@ -2542,7 +2560,7 @@ struct IslandWindow::Impl {
     void HistoryView(float w, float h, float alpha) {
         historyActions.clear();
         if (!history || alpha <= .01f || w < 120) return;
-        if (const auto* detail = HistoryEntry(historyDetail)) {
+        if (const auto* detail = historyDetailEntry ? &*historyDetailEntry : HistoryEntry(historyDetail)) {
             HistoryDetailView(*detail, w, h, alpha);
             return;
         }
@@ -3416,11 +3434,15 @@ struct IslandWindow::Impl {
             } else {
                 const auto open = openHistoryEntry;
                 const HWND owner = hwnd;
+                // Opening removes the entry from history; keep a snapshot so
+                // the detail fallback can still show what was just read.
+                const auto snapshot = *HistoryEntry(action.id);
                 const bool navigated = open && open(action.id);
                 if (reinterpret_cast<Impl*>(GetWindowLongPtrW(owner, GWLP_USERDATA)) != this) return;
                 if (navigated) Expand(false);
-                else if (expanded && page == IslandPage::History && HistoryEntry(action.id)) {
+                else if (expanded && page == IslandPage::History) {
                     SetHistoryDetail(action.id);
+                    historyDetailEntry = snapshot;
                     Place();
                 }
             }
@@ -3523,12 +3545,19 @@ struct IslandWindow::Impl {
             if (notice && notice->transient) {
                 if (notice->activate) {
                     const auto activate = notice->activate;
+                    const auto opened = notice->opened;
                     DismissNotice();
+                    if (opened) opened();
                     activate();
                 } else OpenNotificationDetail();
                 return;
             }
             // The reminder page lists every reminder, including any still queued.
+            // Clicking through to it counts as opening this reminder; queued
+            // ones cleared below were never opened and keep their history.
+            if (notice) {
+                if (const auto opened = std::exchange(notice->opened, {})) opened();
+            }
             DismissNotice(true);
             if (!reminders.empty()) {
                 page = IslandPage::Reminder;
@@ -4065,7 +4094,8 @@ void IslandWindow::SetHistorySource(std::shared_ptr<const std::vector<IslandHist
         impl_->historyActions.clear();
         impl_->pressed = -1;
         impl_->hoverHit = -1;
-        if (impl_->historyDetail && !impl_->HistoryEntry(impl_->historyDetail)) impl_->SetHistoryDetail(0);
+        if (impl_->historyDetail && !impl_->historyDetailEntry &&
+            !impl_->HistoryEntry(impl_->historyDetail)) impl_->SetHistoryDetail(0);
         if (!impl_->history) { impl_->SetPage(IslandPage::Music); return; }
     }
     if (impl_->hwnd && impl_->visible && impl_->expanded && !impl_->animating) impl_->Place();
@@ -4086,8 +4116,8 @@ void IslandWindow::RefreshTodos() {
 }
 IslandPage IslandWindow::Page() const { return impl_->page; }
 bool IslandWindow::ShowNotice(const std::string& id, const std::wstring& title, const std::wstring& time,
-                              std::function<void()> shown) {
-    return impl_->ShowNotice(id, title, time, std::move(shown));
+                              std::function<void()> shown, std::function<void()> opened) {
+    return impl_->ShowNotice(id, title, time, std::move(shown), std::move(opened));
 }
 bool IslandWindow::ShowNotification(const IslandNotification& value) { return impl_->ShowNotification(value); }
 void IslandWindow::DismissNotificationGroup(const std::string& coalesceKey) { impl_->DismissNotificationGroup(coalesceKey); }
