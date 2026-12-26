@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "platform/windows/file_shelf/file_shelf_window.h"
 #include "core/file_shelf/file_shelf_model.h"
 #include "platform/windows/organizer/organizer_drop_target.h"
@@ -271,7 +274,7 @@ struct FileShelfWindow::Impl {
     }
     int HeaderHeight() const { return Scale(46); }
     int RowHeight() const { return Scale(42); }
-    std::size_t VisibleRows() const { return std::min(shelf.size(), kMaxVisibleRows); }
+    std::size_t VisibleRows() const { return (std::min)(shelf.size(), kMaxVisibleRows); }
 
     void DestroyFonts() {
         for (HFONT* slot : {&font, &fontBold, &fontSmall}) {
@@ -345,7 +348,7 @@ struct FileShelfWindow::Impl {
         int y = static_cast<int>(work.top) +
                 (static_cast<int>(work.bottom - work.top) - size.cy) / 3;
         y = std::clamp(y, static_cast<int>(work.top),
-                       std::max(static_cast<int>(work.top), static_cast<int>(work.bottom) - size.cy));
+                       (std::max)(static_cast<int>(work.top), static_cast<int>(work.bottom) - size.cy));
         SetWindowPos(hwnd, HWND_TOPMOST, x, y, size.cx, size.cy, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         const int radius = Scale(expanded ? 14 : 8);
         SetWindowRgn(hwnd, CreateRoundRectRgn(0, 0, size.cx + 1, size.cy + 1, radius * 2, radius * 2), TRUE);
@@ -546,7 +549,7 @@ struct FileShelfWindow::Impl {
             if (shelf.size() > VisibleRows()) {
                 const int trackTop = HeaderHeight();
                 const int trackHeight = static_cast<int>(VisibleRows()) * RowHeight();
-                const int thumbHeight = std::max(Scale(24), trackHeight * static_cast<int>(VisibleRows()) /
+                const int thumbHeight = (std::max)(Scale(24), trackHeight * static_cast<int>(VisibleRows()) /
                                                                 static_cast<int>(shelf.size()));
                 const int maxScroll = static_cast<int>(shelf.size() - VisibleRows());
                 const int thumbTop = trackTop + (maxScroll ? (trackHeight - thumbHeight) * scroll / maxScroll : 0);
