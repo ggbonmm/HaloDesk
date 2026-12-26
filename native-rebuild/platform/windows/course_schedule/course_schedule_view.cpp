@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "platform/windows/course_schedule/course_schedule_view.h"
 #include <windows.h>
 #include <algorithm>
@@ -13,7 +16,7 @@ std::wstring Wide(const std::string& text) {
     if (text.empty()) return {};
     const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(),
                                          static_cast<int>(text.size()), nullptr, 0);
-    std::wstring wide(static_cast<std::size_t>(std::max(0, size)), L'\0');
+    std::wstring wide(static_cast<std::size_t>((std::max)(0, size)), L'\0');
     if (size > 0)
         MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
                             wide.data(), size);
@@ -28,7 +31,7 @@ std::wstring Clock(int minute) {
 
 void DrawCourseSchedule(WidgetCanvas& c, float width, float height,
                         const CourseScheduleReading& reading, int weekday, int minuteOfDay) {
-    const float k = std::clamp(std::min(width / 400, height / 190), .45f, 4.f);
+    const float k = std::clamp((std::min)(width / 400, height / 190), .45f, 4.f);
     const std::uint32_t white = 0xffffff, accent = 0x64d2ff;
     const float pad = 18 * k;
     std::wstring title = L"今日课程";
@@ -56,13 +59,13 @@ void DrawCourseSchedule(WidgetCanvas& c, float width, float height,
         return;
     }
     const float top = 42 * k, rowHeight = 30 * k;
-    const int rows = std::max(1, static_cast<int>((height - top - 8 * k) / rowHeight));
+    const int rows = (std::max)(1, static_cast<int>((height - top - 8 * k) / rowHeight));
     const int count = std::min<int>(rows, static_cast<int>(reading.today.size()));
     // Keep the next course in view when the day is longer than the widget.
     int first = 0;
     for (int i = 0; i < static_cast<int>(reading.today.size()); ++i)
         if (reading.today[static_cast<std::size_t>(i)].id == reading.nextId) first = i;
-    first = std::clamp(first, 0, std::max(0, static_cast<int>(reading.today.size()) - count));
+    first = std::clamp(first, 0, (std::max)(0, static_cast<int>(reading.today.size()) - count));
     for (int row = 0; row < count; ++row) {
         const auto& course = reading.today[static_cast<std::size_t>(first + row)];
         const float y = top + row * rowHeight;
