@@ -15,7 +15,7 @@ public:
     SystemMediaSession(const SystemMediaSession&) = delete;
     SystemMediaSession& operator=(const SystemMediaSession&) = delete;
     std::optional<dynamic_island::Media> Snapshot();
-    void Control(dynamic_island::Action);
+    void Control(dynamic_island::Action, const dynamic_island::Media& shown);
     // Play or pause the exact session and track shown by the caller. The
     // returned snapshot includes the shared optimistic state immediately.
     std::optional<dynamic_island::Media> SetPlaying(std::uint64_t session,
