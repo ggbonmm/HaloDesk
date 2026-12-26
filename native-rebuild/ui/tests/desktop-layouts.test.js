@@ -7,6 +7,12 @@ import {
   dockLayoutIntent,
   desktopLayoutControls,
   featuredWidgetIds,
+  layoutApplyPlan,
+  layoutIntentReady,
+  layoutIntentDead,
+  readLayoutSnapshot,
+  writeLayoutSnapshot,
+  LAYOUT_WIDGET_SCOPES,
 } from "../desktop-layouts.js";
 import { home } from "../pages.js";
 import { initialState } from "../state.js";
@@ -67,4 +73,92 @@ test("one allowlisted existing Dock field only", () => {
   for (const status of ["saving", "loading", "unavailable", "error"]) {
     assert.equal(dockLayoutIntent({ ...state, dockStatus: status }, "minimal", "edge"), null);
   }
+});
+
+// A state where every widget scope and the Dock have loaded, with a
+// personal combination: almanac + spectrum + music on, clock off,
+// Dock on top at 90%.
+function settledState() {
+  const state = { ...initialState(), status: "saved", dockStatus: "idle" };
+  for (const scope of LAYOUT_WIDGET_SCOPES) {
+    if (scope !== "clock") state[`${scope}Status`] = "idle";
+    state[scope] = { ...state[scope], enabled: ["almanac", "spectrum"].includes(scope) };
+  }
+  state.dock = { ...state.dock, edge: "top", material: "frosted-glass", iconScale: 90 };
+  return state;
+}
+
+test("minimal applies the whole desktop set and snapshots the user's own", () => {
+  const state = settledState();
+  const plan = layoutApplyPlan(state, { enabled: true }, "minimal", null);
+  const enabled = Object.fromEntries(plan.intents.filter(i => i.key === "enabled").map(i => [i.scope, i.value]));
+  assert.deepEqual(enabled, { clock: true, weather: true, todayTodo: true, almanac: false, spectrum: false });
+  assert.equal(plan.musicEnabled, false);
+  assert.deepEqual(plan.intents.filter(i => i.scope === "dock"), [
+    { scope: "dock", key: "edge", value: "right" },
+    { scope: "dock", key: "material", value: "none" },
+    { scope: "dock", key: "iconScale", value: 72 },
+  ]);
+  assert.equal(plan.snapshot.widgets.almanac, true);
+  assert.equal(plan.snapshot.widgets.clock, false);
+  assert.equal(plan.snapshot.music, true);
+  assert.deepEqual(plan.snapshot.dock, { edge: "top", material: "frosted-glass", iconScale: 90 });
+  assert.equal(plan.clearSnapshot, false);
+});
+
+test("workbench keeps its five widgets; switching layouts keeps the original snapshot", () => {
+  const state = settledState();
+  const first = layoutApplyPlan(state, { enabled: false }, "minimal", null);
+  const plan = layoutApplyPlan(state, { enabled: false }, "workbench", first.snapshot);
+  const enabled = Object.fromEntries(plan.intents.filter(i => i.key === "enabled").map(i => [i.scope, i.value]));
+  assert.deepEqual(enabled, {
+    clock: true, calendar: true, weather: true, todayTodo: true,
+    performance: true, almanac: false, spectrum: false,
+  });
+  assert.deepEqual(plan.snapshot, first.snapshot);
+});
+
+test("classic restores the snapshot combination and clears it", () => {
+  const snapshot = layoutApplyPlan(settledState(), { enabled: true }, "minimal", null).snapshot;
+  // Desktop now in minimal shape.
+  const state = settledState();
+  for (const scope of LAYOUT_WIDGET_SCOPES)
+    state[scope] = { ...state[scope], enabled: ["clock", "weather", "todayTodo"].includes(scope) };
+  state.dock = { ...state.dock, edge: "right", material: "none", iconScale: 72 };
+  const plan = layoutApplyPlan(state, { enabled: false }, "classic", snapshot);
+  const enabled = Object.fromEntries(plan.intents.filter(i => i.key === "enabled").map(i => [i.scope, i.value]));
+  assert.deepEqual(enabled, { clock: false, weather: false, todayTodo: false, almanac: true, spectrum: true });
+  assert.equal(plan.musicEnabled, true);
+  assert.deepEqual(plan.intents.filter(i => i.scope === "dock"), [
+    { scope: "dock", key: "edge", value: "top" },
+    { scope: "dock", key: "material", value: "frosted-glass" },
+    { scope: "dock", key: "iconScale", value: 90 },
+  ]);
+  assert.equal(plan.clearSnapshot, true);
+  // No snapshot: classic only resets the Dock preset, widgets untouched.
+  const bare = layoutApplyPlan(state, { enabled: false }, "classic", null);
+  assert.equal(bare.intents.every(i => i.scope === "dock"), true);
+  assert.equal(bare.clearSnapshot, false);
+});
+
+test("no plan while states load; queue readiness follows scope settling", () => {
+  assert.equal(layoutApplyPlan(initialState(), { enabled: false }, "minimal", null), null);
+  const state = settledState();
+  assert.equal(layoutIntentReady(state, { scope: "dock", key: "edge", value: "right" }), true);
+  assert.equal(layoutIntentReady({ ...state, dockStatus: "saving" }, { scope: "dock", key: "edge" }), false);
+  assert.equal(layoutIntentReady({ ...state, weatherStatus: "saving" }, { scope: "weather", key: "enabled" }), false);
+  assert.equal(layoutIntentDead({ ...state, weatherStatus: "unavailable" }, { scope: "weather" }), true);
+  assert.equal(layoutIntentDead({ ...state, status: "error" }, { scope: "clock" }), false);
+});
+
+test("snapshot storage round-trips and rejects malformed values", () => {
+  let value = null;
+  const store = { getItem: () => value, setItem: (key, next) => { value = next; }, removeItem: () => { value = null; } };
+  const snapshot = layoutApplyPlan(settledState(), { enabled: true }, "minimal", null).snapshot;
+  assert.equal(writeLayoutSnapshot(snapshot, store), true);
+  assert.deepEqual(readLayoutSnapshot(store), snapshot);
+  value = JSON.stringify({ widgets: { clock: "yes" }, dock: {} });
+  assert.equal(readLayoutSnapshot(store), null);
+  value = "not json";
+  assert.equal(readLayoutSnapshot(store), null);
 });

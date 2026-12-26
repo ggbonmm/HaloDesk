@@ -21,19 +21,20 @@ const legacyPreferences=(values={},offWork=true)=>{
   delete p.batteryTieredAlerts;
   delete p.batteryFullEnabled;
   delete p.batteryConnectEnabled;
+  delete p.messagesSystem;
   if(!offWork){delete p.offWorkEnabled;delete p.offWorkTime;}
   return p;
 };
-const runtime=(values={})=>({islandEnabled:true,care:'off',weather:'off',qq:'disabled',wechat:'disabled',qqRealtime:false,...values});
+const runtime=(values={})=>({islandEnabled:true,care:'off',weather:'off',qq:'disabled',wechat:'disabled',system:'disabled',qqRealtime:false,...values});
 const connected=(preferences={},fields={})=>snapshot({messagesQQ:true,...preferences},
   {runtime:runtime({qq:'connected',qqRealtime:true}),receiving:true,availability:'ready',...fields});
 
 test('update and wireless battery alerts default on while other notifications remain opt-in',()=>{
   const p=initialState().islandNotifications.preferences;
-  const defaultOn=new Set(['updateEnabled','batteryLowEnabled','batteryTieredAlerts','batteryFullEnabled','batteryConnectEnabled']);
+  const defaultOn=new Set(['updateEnabled','batteryLowEnabled','batteryTieredAlerts','batteryFullEnabled','batteryConnectEnabled','messagesSystem']);
   for(const [key,value] of Object.entries(p))if(typeof value==='boolean')assert.equal(value,defaultOn.has(key),key);
   assert.equal(p.offWorkTime,'18:00');assert.equal(p.offWorkStyle,'default');assert.equal(p.messageCooldownSeconds,30);assert.equal(p.batteryLowThreshold,20);
-  assert.equal(Object.keys(p).length,25);
+  assert.equal(Object.keys(p).length,26);
   for(const key of ['careEnabled','weatherEnabled','messagesEnabled'])assert.equal(Object.hasOwn(p,key),false);
   assert.ok(validHostMessage(snapshot()));
   assert.equal(validIslandNotificationState(snapshot({}, {receiving:true})),false);
@@ -46,7 +47,7 @@ test('legacy eighteen and twenty-field snapshots migrate only effective enabled 
     const source=snapshot({}, {preferences:p});
     assert.equal(Object.keys(p).length,offWork?20:18);assert.ok(validHostMessage(source));
     const state=reduce(initialState(),{type:'host',message:source}),migrated=state.islandNotifications.preferences;
-    assert.equal(state.islandNotificationsStatus,'ready');assert.equal(Object.keys(migrated).length,25);
+    assert.equal(state.islandNotificationsStatus,'ready');assert.equal(Object.keys(migrated).length,26);
     assert.equal(migrated.updateEnabled,true);
     assert.equal(migrated.batteryLowEnabled,true);assert.equal(migrated.batteryLowThreshold,20);
     for(const key of ['waterEnabled','standEnabled','sleepEnabled'])assert.equal(migrated[key],careEnabled,key);
