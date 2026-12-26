@@ -23,7 +23,7 @@ inline constexpr int DefaultAnimationDurationMs = 400;
 inline constexpr int DefaultReflectionRatio = 50, DefaultReflectionTransparency = 50;
 inline constexpr int MinPosition = 0, MaxPosition = 100, DefaultPosition = 50;
 inline constexpr int MinBottomOffset = 0, MaxBottomOffset = 160, DefaultBottomOffset = 0;
-inline constexpr int MinIconSpacing = 4, MaxIconSpacing = 24, DefaultIconSpacing = 10;
+inline constexpr int MinIconSpacing = 4, MaxIconSpacing = 24, DefaultIconSpacing = 12;
 inline constexpr int MinLaunchpadScale=60,MaxLaunchpadScale=140,DefaultLaunchpadScale=100;
 inline constexpr int MinLaunchpadIconScale=50,MaxLaunchpadIconScale=120,DefaultLaunchpadIconScale=100;
 inline constexpr unsigned DefaultSummonShortcutCode=2093; // Win+Insert
