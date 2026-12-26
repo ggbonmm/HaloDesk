@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "platform/windows/dynamic_island/wechat_uia_reader.h"
 #include "platform/windows/dynamic_island/notification_receiver.h"
 #include <windows.h>
