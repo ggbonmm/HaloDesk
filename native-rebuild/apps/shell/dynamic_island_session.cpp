@@ -2,6 +2,7 @@
 #include "platform/windows/dynamic_island/off_work_voice_captions.h"
 #include "apps/shell/island_notification_preferences.h"
 #include "core/dynamic_island/do_not_disturb.h"
+#include "core/dock/dock_model.h"
 #include "apps/shell/island_tools_preferences.h"
 #include "core/widget/widget_preferences_store.h"
 #include "platform/windows/local_settings_file_store.h"
@@ -1270,6 +1271,14 @@ struct DynamicIslandSession::Impl {
             UnregisterHotKey(hotkeyWindow,ClipboardHotkeyId);
             clipboardHotkeyRegistered=false;
         }
+        const auto spec=dock::ParseHotkeyString(clipboardHotkey);
+        if(!spec.valid)return;
+        UINT modifiers=MOD_NOREPEAT;
+        if(spec.modifiers&1)modifiers|=MOD_ALT;
+        if(spec.modifiers&2)modifiers|=MOD_CONTROL;
+        if(spec.modifiers&4)modifiers|=MOD_SHIFT;
+        if(spec.modifiers&8)modifiers|=MOD_WIN;
+        clipboardHotkeyRegistered=RegisterHotKey(hotkeyWindow,ClipboardHotkeyId,modifiers,spec.vk)!=FALSE;
     }
     void StartHudAndHotkey(){
         if(stopped||!prefs.enabled||!EnsureHotkeyWindow())return;
