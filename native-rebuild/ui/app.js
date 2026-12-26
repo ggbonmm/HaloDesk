@@ -38,8 +38,16 @@ import { mountApplicationSettings } from "./application-settings.js";
 import { createNoticeController } from "./notice.js";
 import { setLanguage, t } from "./localization.js";
 import { createThemeController } from "./halodesk-theme.js";
+import {
+  readDesktopLayout,
+  writeDesktopLayout,
+  normalizeDesktopLayout,
+  dockLayoutIntent,
+  syncLayoutControls,
+} from "./desktop-layouts.js";
 
 const bridge = createBridge();
+let desktopLayout = readDesktopLayout();
 let state = initialState(),
   musicDesktopState = {enabled:false,pending:false},
   unavailableTitle = "",
@@ -203,6 +211,7 @@ function openMusicDesktopSettings() {
 function dispatch(event) {
   const previousState = state;
   state = reduce(state, event);
+  syncLayoutControls(content, state, desktopLayout);
   glass.sync();
   if ((event.type === 'host' && event.message.type === 'island-notifications-state') ||
       (['request', 'unavailable'].includes(event.type) && event.scope === 'island-notifications')) {
@@ -241,10 +250,10 @@ function render() {
       break;
     case "home":
       workspaceTab = "overview";
-      content.innerHTML = catalog({ ...state, musicDesktop: musicDesktopState }, false, { workspaceTab, themeResolved: theme.getResolved() });
+      content.innerHTML = catalog({ ...state, musicDesktop: musicDesktopState }, false, { workspaceTab, desktopLayout, themeResolved: theme.getResolved() });
       break;
     case "desktopBeauty":
-      content.innerHTML = catalog({ ...state, musicDesktop: musicDesktopState }, false, { workspaceTab, themeResolved: theme.getResolved() });
+      content.innerHTML = catalog({ ...state, musicDesktop: musicDesktopState }, false, { workspaceTab, desktopLayout, themeResolved: theme.getResolved() });
       break;
     case "widgets":
       content.innerHTML = catalog({ ...state, musicDesktop: musicDesktopState }, true, { widgetFilter, themeResolved: theme.getResolved() });
@@ -314,7 +323,20 @@ content.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
   notices.dismiss();
-  if (button.dataset.workspace) {
+  if (button.dataset.desktopLayout) {
+    const requested = button.dataset.desktopLayout;
+    if (["home", "desktopBeauty"].includes(state.view) && normalizeDesktopLayout(requested) === requested) {
+      desktopLayout = requested;
+      writeDesktopLayout(requested);
+      render();
+      content.querySelector(`[data-desktop-layout="${requested}"]`)?.focus({ preventScroll: true });
+    }
+  } else if (button.dataset.layoutDockSetting) {
+    if (["home", "desktopBeauty"].includes(state.view)) {
+      const intent = dockLayoutIntent(state, desktopLayout, button.dataset.layoutDockSetting);
+      if (intent) request(intent.scope, intent.key, intent.value);
+    }
+  } else if (button.dataset.workspace) {
     workspaceTab = button.dataset.workspace === "beauty" ? "beauty" : "overview";
     tab = "settings";
     if (state.view === "desktopBeauty") render();

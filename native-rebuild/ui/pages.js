@@ -4,6 +4,7 @@ import { t } from "./localization.js";
 import { searchCatalog, taskbarDisplayedPreferences, organizerDisplayedEnabled } from "./state.js";
 import { organizerStatus } from "./organizer.js";
 import { HALODESK_LOGO, hdIcon, itemTones } from "./halodesk-icons.js";
+import { desktopLayoutControls, featuredWidgetIds, normalizeDesktopLayout } from "./desktop-layouts.js";
 
 const SEARCH_PAGE_SIZE = 24;
 const SUPPORTED_IDS = new Set([
@@ -145,8 +146,13 @@ export function overview(state, options = {}) {
   const widEnabled = countEnabled(wids, state);
 
   // Always show every enabled widget on the overview page, then fill up to at least 8 slots.
+  // A desktop layout preset narrows the featured widgets to its own set.
+  const layout = normalizeDesktopLayout(options.desktopLayout);
+  const featuredIds = featuredWidgetIds(layout);
   const sortedWidgets = [...wids].sort((a, b) => Number(itemRuntime(b, state).enabled) - Number(itemRuntime(a, state).enabled));
-  const featuredWidgets = sortedWidgets.slice(0, Math.max(8, widEnabled));
+  const featuredWidgets = featuredIds
+    ? featuredIds.map((id) => wids.find((item) => item.id === id)).filter(Boolean)
+    : sortedWidgets.slice(0, Math.max(8, widEnabled));
 
   const body = `
     <section class="hd-status-strip" aria-label="${t("工作台概览", "Studio overview")}">
@@ -156,6 +162,8 @@ export function overview(state, options = {}) {
         <span class="hd-stat-chip">${t("桌面组件", "Widgets")} <strong>${widEnabled}/${wids.length}</strong></span>
       </div>
     </section>
+
+    ${desktopLayoutControls(state, layout)}
 
     <section class="hd-section">
       <div class="hd-section__head">
@@ -170,7 +178,7 @@ export function overview(state, options = {}) {
         <h2 class="hd-section__title">${t("桌面组件", "Desktop widgets")} <span class="hd-section__count">${widEnabled}/${wids.length}</span></h2>
         <button type="button" class="hd-link-btn" data-view="widgets">${t(`查看全部 ${wids.length} 项`, `View all ${wids.length}`)}${hdIcon("arrowRight")}</button>
       </div>
-      <div class="hd-grid">${featuredWidgets.map((item) => card(item, state, true)).join("")}</div>
+      <div class="hd-grid desktop-layout-grid desktop-layout-grid--${layout}">${featuredWidgets.map((item) => card(item, state, true)).join("")}</div>
     </section>
   `;
 
