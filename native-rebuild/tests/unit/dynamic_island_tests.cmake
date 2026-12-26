@@ -164,3 +164,10 @@ target_link_libraries(lume-island-interaction-probe PRIVATE lume-dynamic-island 
 set_target_properties(lume-island-interaction-probe PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 add_dependencies(lume-island-interaction-probe lume-ui-assets)
 lume_enable_native_warnings(lume-island-interaction-probe)
+
+add_executable(lume-system-media-selection-test system_media_selection_test.cpp)
+target_include_directories(lume-system-media-selection-test PRIVATE ../..)
+target_compile_features(lume-system-media-selection-test PRIVATE cxx_std_17)
+lume_enable_native_warnings(lume-system-media-selection-test)
+add_test(NAME lume-system-media-selection-test COMMAND lume-system-media-selection-test)
+set_tests_properties(lume-system-media-selection-test PROPERTIES TIMEOUT 10 LABELS "isolated;dynamic-island")
