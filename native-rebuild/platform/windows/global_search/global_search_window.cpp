@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "platform/windows/global_search/global_search_window.h"
 #include "core/dock/dock_model.h"
 #include "core/global_search/global_search.h"
@@ -396,7 +399,7 @@ struct GlobalSearchWindow::Impl {
         info.cbSize = sizeof(info);
         RECT work{0, 0, 1920, 1080};
         if (monitor && GetMonitorInfoW(monitor, &info)) work = info.rcWork;
-        const int width = std::min(Width(), static_cast<int>(work.right - work.left) - Scale(32));
+        const int width = (std::min)(Width(), static_cast<int>(work.right - work.left) - Scale(32));
         const int x = work.left + (work.right - work.left - width) / 2;
         const int y = work.top + (work.bottom - work.top) * 16 / 100;
         SetWindowPos(window, HWND_TOPMOST, x, y, width, Height(), SWP_SHOWWINDOW);
@@ -540,14 +543,14 @@ struct GlobalSearchWindow::Impl {
 
         // Capsule border.
         const int radius = Scale(18);
-        const HPEN border = CreatePen(PS_SOLID, std::max(1, Scale(1)), RGB(92, 84, 128));
+        const HPEN border = CreatePen(PS_SOLID, (std::max)(1, Scale(1)), RGB(92, 84, 128));
         const HGDIOBJ oldPen = SelectObject(memory, border);
         const HGDIOBJ oldBrush = SelectObject(memory, GetStockObject(NULL_BRUSH));
         RoundRect(memory, 0, 0, width, height, radius * 2, radius * 2);
         SelectObject(memory, oldBrush);
 
         // Magnifier glyph in the header.
-        const HPEN accent = CreatePen(PS_SOLID, std::max(2, Scale(2)), RGB(167, 139, 250));
+        const HPEN accent = CreatePen(PS_SOLID, (std::max)(2, Scale(2)), RGB(167, 139, 250));
         SelectObject(memory, accent);
         const int cx = Scale(27), cy = Scale(27), r = Scale(8);
         Ellipse(memory, cx - r, cy - r, cx + r, cy + r);
