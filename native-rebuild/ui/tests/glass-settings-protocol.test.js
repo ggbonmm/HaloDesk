@@ -91,3 +91,11 @@ test('real component settings edit and reset the Acrylic controls independently'
     } finally {await context.close();}
   } finally {await harness.close();}
 });
+
+test('recommended liquid glass preset stays inside control ranges',async()=>{
+  const {liquidGlassRecommended,widgetGlassComponents,validGlassValue}=await import('../glass-settings-protocol.js');
+  for(const [key,value] of Object.entries(liquidGlassRecommended()))
+    assert.equal(validGlassValue(key,value),true,key);
+  assert.ok(widgetGlassComponents.includes('calendar'));
+  assert.ok(!widgetGlassComponents.includes('dock'));
+});
