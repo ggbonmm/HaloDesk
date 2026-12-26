@@ -1480,13 +1480,14 @@ struct DockWindow::Impl {
             }
             const float x = barLeft + Visual(i);
             // Dual-contrast vertical divider so it remains crisp over pure white
-            // windows/wallpapers as well as dark backgrounds.
-            const auto rule = Physical({x + .5f, Headroom + 12, 0.f, BarHeight - 24});
+            // windows/wallpapers as well as dark backgrounds. Kept hairline
+            // and translucent so it groups without shouting.
+            const auto rule = Physical({x + .5f, Headroom + 16, 0.f, BarHeight - 32});
             const bool light = trayStatus.lightTheme;
             iconCanvas->Line(rule.x, rule.y, rule.x + rule.width, rule.y + rule.height,
-                             light ? 0xffffff : 0x0b1018, light ? .58f : .48f, 3.6f);
+                             light ? 0xffffff : 0x0b1018, light ? .38f : .32f, 2.4f);
             iconCanvas->Line(rule.x, rule.y, rule.x + rule.width, rule.y + rule.height,
-                             light ? 0x1e293b : 0xf1f5f9, light ? .62f : .84f, 1.8f);
+                             light ? 0x1e293b : 0xf1f5f9, light ? .34f : .5f, 1.2f);
             return;
         }
         const float size = IconSize * m.scale.value;
@@ -1541,8 +1542,10 @@ struct DockWindow::Impl {
                 iconCanvas->Ellipse(badgeRect, 0xff3b30, .95f + static_cast<float>(phase) * .05f);
             }
             if (item.running) {
-                const float dotY = item.progress >= 0.f ? bottom + 9.f : bottom + 6.f;
-                iconCanvas->Rounded(Physical({left + size / 2 - 2, dotY, 4, 4}), 2, 0xffffff, .85f);
+                // Small, quiet running dot centred in the margin below the icon.
+                const float dotY = item.progress >= 0.f ? bottom + 9.f : bottom + 5.5f;
+                iconCanvas->Rounded(Physical({left + size / 2 - 1.75f, dotY, 3.5f, 3.5f}), 1.75f,
+                                    trayStatus.lightTheme ? 0x1e293b : 0xffffff, .7f);
             }
         };
         if (item.window) {

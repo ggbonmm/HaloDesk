@@ -38,6 +38,8 @@ inline double AnimationSeconds() {
     QueryPerformanceCounter(&now);
     return static_cast<double>(now.QuadPart) * period;
 }
-// Icon magnification: bouncy, like Nexus. Positions: firmer, like the organizer.
-inline constexpr float MagnifyOmega = 24, MagnifyZeta = .68f, SlideOmega = 26, SlideZeta = .78f;
+// Icon magnification: smooth with only a hint of overshoot, like Nexus
+// (zeta .68 overshot ~5% and read as jitter; .8 overshoots ~1.5%).
+// Positions: firmer, like the organizer.
+inline constexpr float MagnifyOmega = 20, MagnifyZeta = .8f, SlideOmega = 26, SlideZeta = .78f;
 }  // namespace lume::platform::windows

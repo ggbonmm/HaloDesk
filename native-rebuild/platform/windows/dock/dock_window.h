@@ -114,15 +114,17 @@ struct DockWindowPorts {
 // Animation steps once per composed display frame. Layout is in DIPs.
 class DockWindow final {
 public:
-    // The glass is larger than the icons: 21 DIP of margin above and below
+    // The glass is larger than the icons: 15 DIP of margin above and below
     // (BarHeight = IconSize + 2 * IconBottom) and Padding on each side.
-    static constexpr float BarHeight = 100, Headroom = 72, IconSize = 58, Gap = 10, Padding = 24,
-                           CornerRadius = 34, BottomMargin = 10, IconBottom = 21, MaxScale = 1.5f,
+    // Slimmer than the old 100/58/21/24/34 proportions: a lighter bar with
+    // airier icon spacing, closer to MyDesktop's floating glass Dock.
+    static constexpr float BarHeight = 84, Headroom = 64, IconSize = 54, Gap = 12, Padding = 16,
+                           CornerRadius = 26, BottomMargin = 12, IconBottom = 15, MaxScale = 1.42f,
                            ExtraWidth = 200, SystemTrayWidth = 34, NotificationWidth = 32,
                            NetworkWidth = 30, VolumeWidth = 34, BatteryWidth = 56,
                            ImeWidth = 66, ClockWidth = 88, StatusGap = 4, StatusZoneLeadGap = 14;
     // Magnification reaches two icons on each side and none beyond.
-    static constexpr float Reach = 2.8f;
+    static constexpr float Reach = 2.7f;
     static constexpr std::size_t None = static_cast<std::size_t>(-1);
     DockWindow(HINSTANCE, DockWindowPorts);
     ~DockWindow();
