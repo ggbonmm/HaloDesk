@@ -374,9 +374,9 @@ test('Dock layout settings send validated values and keep their state',()=>{
 
 test('Dock style presets are one-click combinations of existing parameters',()=>{
   const styles=dockStyles();
-  assert.equal(styles.length,6);
+  assert.equal(styles.length,7);
   assert.deepEqual(styles.map(style=>style.id),
-    ['clear-glass','soft-frost','dark-acrylic','minimal','colorful','compact']);
+    ['liquid-recommended','clear-glass','soft-frost','dark-acrylic','minimal','colorful','compact']);
   for(const style of styles){
     assert.ok(['liquid-glass','frosted-glass','acrylic','none'].includes(style.dock.material));
     assert.ok(style.dock.iconScale>=50&&style.dock.iconScale<=120);
@@ -393,7 +393,7 @@ test('Dock style presets are one-click combinations of existing parameters',()=>
   assert.equal(plan.glass.acrylicColor,0x1c2128);
   assert.equal(dockStylePlan({...state,dockStatus:'saving'},'minimal'),null);
   assert.equal(dockStylePlan(state,'nope'),null);
-  const clearGlass=dockStyles()[0];
+  const clearGlass=dockStyles()[1];
   assert.equal(dockStyleActive(state,'clear-glass',{...clearGlass.glass}),true);
   assert.equal(dockStyleActive(state,'clear-glass',{...clearGlass.glass,blurRadius:2}),false);
   const page=dockPage(state,'settings');
