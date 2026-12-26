@@ -14,6 +14,8 @@ namespace lume::platform::windows {
 struct NotificationReceiverOptions {
     bool enabled = false, qq = false, wechat = false, preview = false;
     int cooldownSeconds = 30;
+    // Generic Windows notification-center toasts from every other app.
+    bool system = false;
 };
 struct NotificationReceiverState {
     // QQ: disabled, package-required, access-required, requesting, denied,
@@ -21,12 +23,20 @@ struct NotificationReceiverState {
     // when notification access or source metadata is unavailable. WeChat:
     // disabled, starting, listening or error.
     std::string qq = "disabled", wechat = "disabled";
+    // System: disabled, access-required, denied, connected or error.
+    std::string system = "disabled";
     bool qqRealtime = false;
 };
 struct ReceivedIslandNotification {
     std::string source, id;
     std::wstring title, body;
     DWORD processId = 0;
+    // Generic system toasts only: originating app display name and
+    // AppUserModelId, its logo as a bounded PNG data URL, and the Windows
+    // notification id used to write dismissal back to the notification center.
+    std::wstring appName, appId;
+    std::string iconDataUrl;
+    std::uint32_t systemId = 0;
 };
 // Exact identities only. Matching a display name, a substring, or a window
 // title could mistake another program for a messaging application.
@@ -76,6 +86,10 @@ public:
     // Restores an existing application window. A history click can also open
     // its verified Windows Start entry using locally discovered metadata.
     bool OpenApp(std::string_view source, NotificationOpenOrigin origin = NotificationOpenOrigin::Popup);
+    // Removes one generic toast from the Windows notification center.
+    void DismissSystemNotification(std::uint32_t systemId);
+    // Opens a generic toast's app through its exact AppUserModelId.
+    bool OpenSystemApp(std::wstring_view appUserModelId);
     void Shutdown();
 private:
     struct Impl;

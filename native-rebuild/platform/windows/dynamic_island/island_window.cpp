@@ -2342,7 +2342,7 @@ struct IslandWindow::Impl {
         if (value.requireImmediate && notice) return false;
         if(value.coalesceKey.size()>32)return false;
         Notice next{value.id, value.body.substr(0, 512), value.title.substr(0, 128), true, value.activate,
-            GetTickCount64() + 60000, notificationIcons.Load(value.icon),value.coalesceKey,
+            GetTickCount64() + 60000, value.iconBitmap ? value.iconBitmap : notificationIcons.Load(value.icon),value.coalesceKey,
             std::clamp(value.durationMs, 1000u, 60000u), value.presented, false, value.audioLevel, value.audioPlaying,
             value.voiceCaption, value.shown, value.dismiss, value.icon == "update"};
         if (value.immediate && (!notice || notice->id != next.id)) {

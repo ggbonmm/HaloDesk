@@ -40,6 +40,8 @@ struct IslandNotification {
     std::function<void()> activate;
     // A fixed bundled asset key, never a notification-supplied path or URL.
     std::string icon{};
+    // Decoded app logo for generic system toasts; wins over the asset key.
+    std::shared_ptr<const WidgetBitmap> iconBitmap{};
     // New messages from one app refresh its capsule instead of building up
     // a queue of stale generic alerts. Empty keeps independent notices.
     std::string coalesceKey{};
