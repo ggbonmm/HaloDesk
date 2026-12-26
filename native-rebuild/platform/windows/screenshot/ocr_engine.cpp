@@ -6,6 +6,7 @@
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Media.Ocr.h>
 #include <MemoryBuffer.h>
+#include <robuffer.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -17,6 +18,7 @@
 namespace lume::platform::windows::capture {
 namespace {
 using winrt::Windows::Foundation::AsyncStatus;
+using Windows::Foundation::IMemoryBufferByteAccess;
 using winrt::Windows::Graphics::Imaging::BitmapAlphaMode;
 using winrt::Windows::Graphics::Imaging::BitmapBufferAccessMode;
 using winrt::Windows::Graphics::Imaging::BitmapPixelFormat;
