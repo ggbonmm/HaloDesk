@@ -106,10 +106,11 @@ std::optional<float> DecodeCorner(const Json& value) {
     if(!(radius>=widget_corner::Minimum&&radius<=widget_corner::Maximum))return {};
     return radius;
 }
+LumeStudioSettings DefaultFor(uint32_t scope);
 // Unknown or mistyped entries keep the default, so an old or damaged file
 // still loads what it can.
-LumeStudioSettings Decode(const Json& value) {
-    LumeStudioSettings settings=LumeStudioSettingsDefaults;
+LumeStudioSettings Decode(const Json& value,uint32_t scope) {
+    LumeStudioSettings settings=DefaultFor(scope);
     if(!value.is_object())return settings;
     for(const auto& field:Fields) {
         const auto found=value.find(field.key);
@@ -156,34 +157,72 @@ uint32_t ScopeOfKey(const std::string& key) {
     }
     return dot+1<key.size()&&slot>0&&slot<limit?glass_scope::ForInstance(kind,slot):glass_scope::None;
 }
+// The Dock's own starting look, used until the user saves Dock glass
+// settings: clearer and calmer than the shared studio defaults (which have
+// almost no blur and a strong glare, so the bar read as harsh clear plastic).
+// A whisper of white tint and real backdrop blur make it read as glass;
+// frosted gets lighter and more translucent for the same reason.
+LumeStudioSettings DefaultFor(uint32_t scope) {
+    LumeStudioSettings settings=LumeStudioSettingsDefaults;
+    if(scope!=glass_scope::Dock)return settings;
+    settings.tintAlpha=.08f;
+    settings.blurRadius=18.f;
+    settings.glareFactor=55.f;
+    settings.darkEdgeFactor=18.f;
+    settings.shadowFactor=22.f;
+    settings.shadowExpand=32.f;
+    settings.frostTint=55.f;
+    settings.frostBlur=72.f;
+    settings.frostBrightness=56.f;
+    return settings;
+}
+AcrylicSettings DefaultAcrylicFor(uint32_t scope) {
+    AcrylicSettings settings;
+    if(scope!=glass_scope::Dock)return settings;
+    settings.color=0x28323e;
+    settings.opacity=48;
+    settings.blur=72;
+    settings.grain=6;
+    return settings;
+}
+// Matches DockWindow::CornerRadius; shown on the settings page until the
+// user picks a radius of their own.
+constexpr float DockCornerDefault=26.f;
 }  // namespace
 
 GlassSettingsSession::GlassSettingsSession(std::string path):path_(std::move(path)) {Restore();}
 
 LumeStudioSettings GlassSettingsSession::Current(uint32_t scope) const {
     const auto found=settings_.find(scope);
-    return found==settings_.end()?LumeStudioSettingsDefaults:found->second;
+    return found==settings_.end()?DefaultFor(scope):found->second;
 }
 AcrylicSettings GlassSettingsSession::Acrylic(uint32_t scope) const {
     const auto found=acrylic_.find(scope);
-    return found==acrylic_.end()?AcrylicSettings{}:found->second;
+    return found==acrylic_.end()?DefaultAcrylicFor(scope):found->second;
 }
 
 float GlassSettingsSession::Corner(uint32_t scope) const {
     const auto found=corners_.find(scope);
-    return found==corners_.end()?widget_corner::Default:found->second;
+    if(found!=corners_.end())return found->second;
+    return scope==glass_scope::Dock?DockCornerDefault:widget_corner::Default;
 }
 
 void GlassSettingsSession::Apply(uint32_t scope) const {
     const auto found=settings_.find(scope);
-    platform::windows::WidgetMaterialRuntime::SetStudioSettings(scope,found==settings_.end()?nullptr:&found->second);
+    // Unsaved scopes keep the engine defaults, except the Dock, whose own
+    // starting look (DefaultFor) must reach the engine too.
+    const LumeStudioSettings dockDefault=DefaultFor(scope);
+    platform::windows::WidgetMaterialRuntime::SetStudioSettings(scope,
+        found!=settings_.end()?&found->second:scope==glass_scope::Dock?&dockDefault:nullptr);
     const auto corner=corners_.find(scope);
     widget_corner::Set(scope,corner==corners_.end()?nullptr:&corner->second);
 }
 
 void GlassSettingsSession::ApplyAcrylic(uint32_t scope) const {
     const auto found=acrylic_.find(scope);
-    SetAcrylicSettings(scope,found==acrylic_.end()?nullptr:&found->second);
+    const AcrylicSettings dockDefault=DefaultAcrylicFor(scope);
+    SetAcrylicSettings(scope,
+        found!=acrylic_.end()?&found->second:scope==glass_scope::Dock?&dockDefault:nullptr);
 }
 
 void GlassSettingsSession::Restore() {
@@ -199,12 +238,13 @@ void GlassSettingsSession::Restore() {
             for(const auto& entry:components->items()) {
                 const auto scope=ScopeOfKey(entry.key());
                 if(scope==glass_scope::None)continue;
-                if(HasGlassSettings(entry.value()))settings_[scope]=Decode(entry.value());
+                if(HasGlassSettings(entry.value()))settings_[scope]=Decode(entry.value(),scope);
                 if(const auto corner=DecodeCorner(entry.value()))corners_[scope]=*corner;
                 if(const auto acrylic=DecodeAcrylic(entry.value()))acrylic_[scope]=*acrylic;
             }
     }
     for(const auto& name:glass_scope::Names)Apply(name.scope);
+    ApplyAcrylic(glass_scope::Dock);  // the Dock's acrylic starting look
     for(const auto& entry:settings_)Apply(entry.first);
     for(const auto& entry:corners_)Apply(entry.first);
     for(const auto& entry:previousAcrylic)if(!acrylic_.count(entry.first))ApplyAcrylic(entry.first);

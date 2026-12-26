@@ -5,6 +5,7 @@
 #include "apps/shell/dock_session.h"
 #include "apps/shell/dynamic_island_session.h"
 #include "platform/windows/dynamic_island/system_media_session.h"
+#include "platform/windows/dynamic_island/netease_elog_reader.h"
 #include "platform/windows/application_tray.h"
 #include "platform/windows/desktop_icons/desktop_icons_runtime.h"
 #include "platform/windows/taskbar/taskbar_runtime.h"

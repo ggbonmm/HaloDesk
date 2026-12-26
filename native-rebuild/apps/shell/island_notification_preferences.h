@@ -24,6 +24,8 @@ struct IslandNotificationSettings {
     int temperatureDropDegrees = 5;
     bool messagesQQ = false;
     bool messagesWeChat = false;
+    // Generic Windows notification-center toasts from all other apps.
+    bool messagesSystem = true;
     bool messagePreview = false;
     int messageCooldownSeconds = 30;
     bool updateEnabled = true;

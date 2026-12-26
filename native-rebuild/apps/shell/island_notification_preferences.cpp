@@ -16,7 +16,8 @@ constexpr std::array Flags{
     Flag{"weatherSevere", &Preferences::weatherSevere},
     Flag{"weatherRain", &Preferences::weatherRain}, Flag{"weatherTemperatureDrop", &Preferences::weatherTemperatureDrop},
     Flag{"messagesQQ", &Preferences::messagesQQ},
-    Flag{"messagesWeChat", &Preferences::messagesWeChat}, Flag{"messagePreview", &Preferences::messagePreview},
+    Flag{"messagesWeChat", &Preferences::messagesWeChat}, Flag{"messagesSystem", &Preferences::messagesSystem},
+    Flag{"messagePreview", &Preferences::messagePreview},
     Flag{"updateEnabled", &Preferences::updateEnabled},
     Flag{"batteryLowEnabled", &Preferences::batteryLowEnabled},
     Flag{"batteryTieredAlerts", &Preferences::batteryTieredAlerts},
@@ -67,7 +68,7 @@ bool Set(Preferences& next, const std::string& key, const Json& value) {
 bool DecodeCurrent(const Json& json, Preferences& result) {
     if (!json.is_object()) return false;
     const auto isOptionalField = [](std::string_view key) {
-        return key == "updateEnabled" || key == "messageCooldownSeconds" ||
+        return key == "updateEnabled" || key == "messageCooldownSeconds" || key == "messagesSystem" ||
                key == "batteryLowEnabled" || key == "batteryLowThreshold" ||
                key == "batteryTieredAlerts" || key == "batteryFullEnabled" ||
                key == "batteryConnectEnabled";
@@ -130,6 +131,7 @@ void IslandNotificationPreferences::Load() {
     // Reject the entire payload on malformed fields; a partial migration must
     // never opt the user into receiving notifications.
     preferences_ = Preferences{};
+    preferences_.messagesSystem = false;
     preferences_.updateEnabled = false;
     preferences_.batteryLowEnabled = false;
     preferences_.batteryFullEnabled = false;

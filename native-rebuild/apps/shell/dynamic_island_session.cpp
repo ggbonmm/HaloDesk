@@ -220,6 +220,9 @@ struct DynamicIslandSession::Impl {
         window.SetToolsData(tools);
         window.SetTodoSource(options.todos);
         const auto loaded=store.Load(options.preferencesPath);prefs=loaded.value;load=loaded.state;
+        // The island is on by default on first run; an existing preference
+        // file (including a deliberate disable) always wins.
+        if(load==widget::LoadState::Fresh)prefs.enabled=true;
         prefs.locked = true;
         screens=ReadScreens();
         LoadDisplay();
@@ -673,13 +676,13 @@ struct DynamicIslandSession::Impl {
         const bool weather=p.weatherSevere||p.weatherRain||p.weatherTemperatureDrop;
         return {{"islandEnabled",notificationsEnabled},{"care",!care?"off":notificationsEnabled?"active":"island-off"},
             {"weather",!weather?"off":!notificationsEnabled?"island-off":context.weather.available&&!context.weather.failed&&context.weatherAgeMs<=IslandReminderScheduler::MaxWeatherAgeMillis?"active":"waiting"},
-            {"qq",receiver.qq},{"wechat",receiver.wechat},{"qqRealtime",notificationsEnabled&&receiver.qqRealtime}};
+            {"qq",receiver.qq},{"wechat",receiver.wechat},{"system",receiver.system},{"qqRealtime",notificationsEnabled&&receiver.qqRealtime}};
     }
     std::wstring NotificationsState(std::wstring_view base={}) const {
         const auto text=base.empty()?notificationPreferences.State():std::wstring(base);
         auto state=nlohmann::json::parse(text);const auto runtime=NotificationRuntime();
         const auto& p=notificationPreferences.Snapshot();
-        const bool receiving=notificationsEnabled&&((p.messagesQQ&&(runtime["qq"]=="connected"||runtime["qq"]=="attention"))||(p.messagesWeChat&&runtime["wechat"]=="listening"));
+        const bool receiving=notificationsEnabled&&((p.messagesQQ&&(runtime["qq"]=="connected"||runtime["qq"]=="attention"))||(p.messagesWeChat&&runtime["wechat"]=="listening")||(p.messagesSystem&&runtime["system"]=="connected"));
         state["runtime"]=runtime;state["receiving"]=receiving;state["availability"]=receiving?"ready":"not-connected";
         const auto encoded=state.dump(-1,' ',true);return {encoded.begin(),encoded.end()};
     }
@@ -888,8 +891,8 @@ struct DynamicIslandSession::Impl {
         notificationsEnabled=enabled;
         const auto& p=notificationPreferences.Snapshot();
         const bool batteryAlerts=p.batteryLowEnabled||p.batteryFullEnabled||p.batteryConnectEnabled;
-        SyncNotificationWake(enabled&&(p.messagesQQ||p.messagesWeChat||batteryAlerts||(p.offWorkEnabled&&p.offWorkStyle=="squidward")));
-        notificationReceiver.Configure({enabled,p.messagesQQ,p.messagesWeChat,p.messagePreview,p.messageCooldownSeconds});
+        SyncNotificationWake(enabled&&(p.messagesQQ||p.messagesWeChat||p.messagesSystem||batteryAlerts||(p.offWorkEnabled&&p.offWorkStyle=="squidward")));
+        notificationReceiver.Configure({enabled,p.messagesQQ,p.messagesWeChat,p.messagePreview,p.messageCooldownSeconds,p.messagesSystem});
         if(options.onBatteryAlertsChanged)options.onBatteryAlertsChanged(CurrentBatteryAlertOptions());
         if(clear||!enabled)ClearNotifications();
         if(!enabled){auto configured=p;configured.waterEnabled=configured.standEnabled=configured.sleepEnabled=configured.offWorkEnabled=false;
@@ -935,6 +938,23 @@ struct DynamicIslandSession::Impl {
             QueueNotification(std::move(notice));
         }
         for(auto& message:notificationReceiver.Drain()){
+            if(message.source=="system"){
+                if(!p.messagesSystem)continue;
+                diag::Log("island-notifications","received source=system");
+                const auto appId=message.appId;
+                const auto systemId=message.systemId;
+                // Coalesce per app so a burst refreshes one capsule.
+                const std::string coalesce="sys-"+std::to_string(std::hash<std::wstring>{}(appId)%100000000ULL);
+                IslandNotification notice{std::move(message.id),std::move(message.title),std::move(message.body),
+                    [this,appId,systemId]{
+                        notificationReceiver.DismissSystemNotification(systemId);
+                        notificationReceiver.OpenSystemApp(appId);
+                    },"lume",coalesce};
+                notice.iconBitmap=DecodeMediaArtwork(message.iconDataUrl);
+                notice.dismiss=[this,systemId]{notificationReceiver.DismissSystemNotification(systemId);};
+                QueueNotification(std::move(notice));
+                continue;
+            }
             if(message.source=="qq"?!p.messagesQQ:!p.messagesWeChat)continue;
             const auto source=message.source;
             if(IsNotificationAppVisibleOnScreen(source,message.processId))continue;

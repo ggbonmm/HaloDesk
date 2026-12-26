@@ -261,6 +261,15 @@ struct DesktopApplication::State {
     std::optional<dynamic_island::Media> RequestExternalPlaying(
         const dynamic_island::Media& media, bool playing) {
         if(exiting||!media.available)return std::nullopt;
+        if(media.app=="cloudmusic.exe"){
+            if(media.playing==playing)return media;
+            if(!neteaseMedia.Control(dynamic_island::Action::Toggle))return std::nullopt;
+            auto updated=media;updated.playing=playing;
+            externalLyrics.Apply(updated);
+            FeedMusicWidgets();
+            Wake();
+            return updated;
+        }
         auto updated=systemMedia.SetPlaying(media.session,media.id,playing);
         if(!updated)return std::nullopt;
         externalLyrics.Apply(*updated);
@@ -275,11 +284,20 @@ struct DesktopApplication::State {
         if(!options.verification) {
             value.externalMedia=[this]{
                 auto media=systemMedia.Snapshot();
+                // NetEase registers no GSMTC session; when nothing is
+                // playing through GSMTC, fall back to its local elog.
+                if(!media||!media->playing){
+                    if(auto netease=neteaseMedia.Snapshot();
+                       netease&&(netease->playing||!media))media=std::move(netease);
+                }
                 if(media)externalLyrics.Apply(*media);
                 else externalLyrics.Clear();
                 return media;
             };
-            value.externalTargetControl=[this](dynamic_island::Action action,const dynamic_island::Media& shown){systemMedia.Control(action,shown);};
+            value.externalTargetControl=[this](dynamic_island::Action action,const dynamic_island::Media& shown){
+                if(shown.app=="cloudmusic.exe")neteaseMedia.Control(action);
+                else systemMedia.Control(action,shown);
+            };
             value.externalRequestPlaying=[this](const dynamic_island::Media& media,bool playing){
                 return RequestExternalPlaying(media,playing);
             };
@@ -1366,6 +1384,7 @@ struct DesktopApplication::State {
     OrganizerSession organizer;
     DockSession dock;
     platform::windows::SystemMediaSession systemMedia;
+    platform::windows::NeteaseElogReader neteaseMedia;
     ExternalLyrics externalLyrics;
     std::string dockCoverKey;
     std::shared_ptr<const platform::windows::WidgetBitmap> dockCover;
