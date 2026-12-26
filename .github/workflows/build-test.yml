@@ -29,13 +29,13 @@ jobs:
         shell: cmd
         run: |
           chcp 65001
-          cmake --build build-artifacts/native-rebuild/release --target LumeShell LumeIconHost LumeSetupShutdown lume-material-dll lume-system-media-selection-test lume-netease-elog-test
+          cmake --build build-artifacts/native-rebuild/release --target LumeShell LumeIconHost LumeSetupShutdown lume-material-dll lume-system-media-selection-test lume-netease-elog-test lume-wechat-session-parse-test
 
       - name: Run media selection test
         shell: cmd
         run: |
           chcp 65001
-          ctest --test-dir build-artifacts/native-rebuild/release -R "system-media-selection|netease-elog" --output-on-failure
+          ctest --test-dir build-artifacts/native-rebuild/release -R "system-media-selection|netease-elog|wechat-session-parse" --output-on-failure
 
       - name: Run UI tests
         shell: pwsh
