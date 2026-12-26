@@ -4,6 +4,7 @@
 #include "platform/windows/dynamic_island/wechat_uia_reader.h"
 #include "platform/windows/dynamic_island/notification_receiver.h"
 #include <windows.h>
+#include <ole2.h>
 #include <uiautomation.h>
 #include <wrl/client.h>
 #include <string>
