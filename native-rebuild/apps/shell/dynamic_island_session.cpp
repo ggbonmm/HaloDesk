@@ -221,7 +221,7 @@ struct DynamicIslandSession::Impl {
         const auto path=std::filesystem::u8path(options.preferencesPath);
         tools=std::make_shared<IslandToolsData>(!f&&path.is_absolute()?std::filesystem::path(path.wstring()+L".tools"):std::filesystem::path{});
         const auto& toolSettings=toolsPreferences.Snapshot();
-        tools->ApplyPreferences(false,false,static_cast<std::size_t>(toolSettings.clipboardLimit));
+        tools->ApplyPreferences(toolSettings.clipboardEnabled,toolSettings.stashEnabled,static_cast<std::size_t>(toolSettings.clipboardLimit));
         toolsError=toolsPreferences.Error();
         tools->onChanged=[this]{ToolsChanged();};
         LoadHistory();
@@ -860,7 +860,7 @@ struct DynamicIslandSession::Impl {
             ++toolsRevision;
             if(!toolsPreferences.Commit(next)){toolsError=toolsPreferences.Error();return ToolsState(result,false);}
             toolsError.clear();toolsApplying=true;
-            tools->ApplyPreferences(false,false,static_cast<std::size_t>(next.clipboardLimit));
+            tools->ApplyPreferences(next.clipboardEnabled,next.stashEnabled,static_cast<std::size_t>(next.clipboardLimit));
             EachWindow([](auto& target){target.RefreshTools();});toolsApplying=false;
             return ToolsState(result,true);
         }
