@@ -56,3 +56,22 @@ jobs:
             build-artifacts/native-rebuild/release/Assets
             build-artifacts/native-rebuild/release/notification-identity
           if-no-files-found: warn
+
+      # Update package: only the program files and UI. Usage: exit the
+      # running HaloDesk, unzip over the existing install folder, start
+      # HaloDesk.exe again. Settings live in %LOCALAPPDATA%\HaloDesk and
+      # are untouched; the notification identity registration is bound
+      # to the install path, so overwriting in place needs no
+      # re-registration. Use the full george-desktop-build package for
+      # a first install or a moved folder.
+      - name: Upload update package
+        uses: actions/upload-artifact@v4
+        with:
+          name: george-desktop-update
+          path: |
+            build-artifacts/native-rebuild/release/HaloDesk.exe
+            build-artifacts/native-rebuild/release/HaloDeskIconHost.exe
+            build-artifacts/native-rebuild/release/LumeGlass.dll
+            build-artifacts/native-rebuild/release/WebView2Loader.dll
+            build-artifacts/native-rebuild/release/ui
+          if-no-files-found: warn
