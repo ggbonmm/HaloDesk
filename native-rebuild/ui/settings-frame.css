@@ -434,6 +434,9 @@ details[open] > summary.settings-group__head::after { transform: rotate(45deg); 
 .glass-settings[hidden], .glass-settings [hidden], [data-glass-wrap][hidden] { display: none !important; }
 .glass-settings__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; margin: 0 4px 8px; }
 .glass-settings__head h2 { margin: 0; color: #8d95a5; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.glass-settings__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.glass-preset-button { height: 28px; padding: 0 12px; border: 1px solid #ffffff14; border-radius: 999px; background: #ffffff0a; color: #d7dce6; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.glass-preset-button:hover { background: #ffffff16; color: #fff; }
 .glass-settings__note { margin: 0 4px 10px; color: #9da4b3; font-size: 13px; line-height: 1.5; text-align: start; }
 .glass-settings__note--error { color: #ffb4a8; }
 .glass-settings__panel { padding: 14px 22px 6px; border: 1px solid #ffffff0b; border-radius: 18px; background: var(--beauty-panel, #191b20); }

@@ -74,7 +74,8 @@ export function taskbarPage(state,tab='settings') {
   const p=taskbarDisplayedPreferences(state),busy=['saving','loading'].includes(state.taskbarStatus);
   const row=(label,action,value)=>`<div class="setting-row"><label>${label}</label>${toggle(value,label,`taskbar-${action}`,busy)}</div>`;
   const body=tab==='settings'?
-    settingsGroup(row(t('任务栏透明化','Taskbar transparency'),'transparent',p.transparentTaskbar))+
+    settingsGroup(row(t('任务栏透明化（推荐）','Taskbar transparency (recommended)'),'transparent',p.transparentTaskbar)+
+      `<p class="glass-settings__note">${t('推荐开启：任务栏背景全透明，只留图标与文字，和桌面小组件、Dock 的玻璃材质最搭。当前核心只有透明开关一档，没有模糊/亚克力档位。','Recommended on: fully transparent taskbar background, icons and text only — pairs best with the glass widgets and Dock. The core currently offers this single transparency switch, with no blur or acrylic level.')}</p>`)+
     settingsGroup(row(t('自动隐藏任务栏（同步系统）','Automatically hide taskbar (synced with Windows)'),'autoHide',p.autoHideTaskbar)+
       `<div class="setting-row" data-taskbar-hide-behavior ${p.autoHideTaskbar?'':'hidden'}><label>${t('隐藏行为','Hiding behavior')}</label>${settingsSelect('taskbar-hide-behavior',t('隐藏行为','Hiding behavior'),p.hideBehavior,hideBehaviorOptions(),busy || !p.autoHideTaskbar)}</div>`)+
     `${settingsReset('taskbar-reset',busy)}`:

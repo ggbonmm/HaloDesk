@@ -24,6 +24,20 @@ export const glassRanges={
 // The desktop widgets whose corner radius can be set.
 export const cornerComponents=['dock','calendar','weather','almanac','performance','todayTodo','clock','pomodoro','countdown','moments','deviceBattery','courseSchedule'];
 export const acrylicKeys=['acrylicColor','acrylicOpacity','acrylicBlur','acrylicGrain'];
+// Desktop widgets (not Dock / island): the scopes the one-click preset
+// can be applied to in one go.
+export const widgetGlassComponents=['calendar','notes','organizer','music','weather','almanac','performance','todayTodo','clock','pomodoro','countdown','moments','deviceBattery','courseSchedule'];
+// Recommended liquid glass for desktop widgets: readability first —
+// stronger blur and a slightly deeper white tint than the Dock preset so
+// text stays legible over busy wallpaper, calmer refraction/dispersion,
+// soft top glare and fresnel rim, gentle shadow.
+export const liquidGlassRecommended=()=>({
+  cornerRadius:24,refThickness:22,refFactor:1.5,refDistance:0.05,refDispersion:6,
+  tintRed:255,tintGreen:255,tintBlue:255,tintAlpha:0.12,blurRadius:36,blurEdge:true,
+  glareFactor:60,glareRange:34,glareHardness:24,glareConvergence:50,glareOppositeFactor:40,
+  fresnelFactor:28,fresnelRange:34,fresnelHardness:24,
+  darkEdgeFactor:24,darkEdgeWidth:1.2,shadowFactor:20,shadowExpand:36,shadowX:0,shadowY:-8,
+});
 export const glassDefaults=()=>({...Object.fromEntries(Object.entries(glassRanges).map(([key,range])=>[key,range[3]])),blurEdge:true,acrylicColor:0x203942});
 
 const exact=(value,keys)=>!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));

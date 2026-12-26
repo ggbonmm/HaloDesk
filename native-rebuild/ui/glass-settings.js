@@ -3,7 +3,7 @@
 // engine (apps/shell/glass_settings_session.cpp).
 import {escapeHTML as h,toggle} from './dom.js';
 import {t} from './localization.js';
-import {acrylicKeys,glassComponents,glassRanges,glassDefaults,glassValue,cornerComponents} from './glass-settings-protocol.js';
+import {acrylicKeys,glassComponents,glassRanges,glassDefaults,glassValue,cornerComponents,widgetGlassComponents,liquidGlassRecommended} from './glass-settings-protocol.js';
 
 // Shared by every page of this window: what the shell last reported.
 const store={
@@ -66,7 +66,7 @@ export function glassSettingsSection(component) {
   const values=store.values[component],reset=t('恢复玻璃默认值','Restore glass defaults');
   // The corner radius applies to every material, so its block is always shown.
   const shape=cornerComponents.includes(component)?`<section class="glass-settings" data-glass-settings="${component}" data-glass-shape><div class="glass-settings__head"><h2>${t('外形','Shape')}</h2></div><div class="glass-settings__panel"><div class="glass-settings__grid">${row(component,'cornerRadius',t('圆角 (px)','Corner radius (px)'),values)}</div></div></section>`:'';
-  return shape+`<section class="glass-settings" data-glass-settings="${component}" hidden><div class="glass-settings__head"><h2 data-glass-title>${t('液态玻璃','Liquid glass')}</h2><button type="button" class="reset settings-reset-button" data-glass-reset aria-label="${h(reset)}" title="${h(reset)}"><span class="settings-reset-button__text">${t('恢复默认','Restore defaults')}</span></button></div>`+
+  return shape+`<section class="glass-settings" data-glass-settings="${component}" hidden><div class="glass-settings__head"><h2 data-glass-title>${t('液态玻璃','Liquid glass')}</h2><span class="glass-settings__actions"><button type="button" class="glass-preset-button" data-glass-preset>${t('液态玻璃·推荐','Liquid glass · Recommended')}</button>${widgetGlassComponents.includes(component)?`<button type="button" class="glass-preset-button" data-glass-preset-all>${t('应用到全部小组件','Apply to all widgets')}</button>`:''}<button type="button" class="reset settings-reset-button" data-glass-reset aria-label="${h(reset)}" title="${h(reset)}"><span class="settings-reset-button__text">${t('恢复默认','Restore defaults')}</span></button></span></div>`+
     `<p class="glass-settings__note glass-settings__note--error" data-glass-status role="status"${store.saved?' hidden':''}>${t('未能保存，当前调整只在本次运行期间有效。','Could not save; the changes last only until HaloDesk closes.')}</p>`+
     // One panel: the groups are tabs along its top, and the group on show
     // lays its controls out in two columns.
@@ -109,6 +109,7 @@ export function mountGlassSettings(root,{send,isLiquid=()=>true,isFrosted=()=>fa
     const wrapper=section.closest('[data-glass-wrap]');
     if(wrapper)wrapper.hidden=!visible;
     section.querySelector('[data-glass-groups]').hidden=!liquid;
+    for(const button of section.querySelectorAll('[data-glass-preset],[data-glass-preset-all]'))button.hidden=!liquid;
     section.querySelector('[data-glass-frost]').hidden=!frosted;
     section.querySelector('[data-glass-acrylic]').hidden=!acrylic;
     section.querySelector('[data-glass-title]').textContent=acrylic?acrylicTitle():frosted?t('磨砂玻璃','Frosted glass'):t('液态玻璃','Liquid glass');
@@ -179,6 +180,15 @@ export function mountGlassSettings(root,{send,isLiquid=()=>true,isFrosted=()=>fa
     const section=sectionOf(event.target);if(!section)return;
     const component=section.dataset.glassSettings;
     if(event.target.closest('[data-glass-reset]')){reset(component,isAcrylic(component)?'acrylic':'glass');return;}
+    if(event.target.closest('[data-glass-preset-all]')){
+      for(const target of widgetGlassComponents)
+        for(const [key,value] of Object.entries(liquidGlassRecommended()))post(target,key,value,true);
+      sync();return;
+    }
+    if(event.target.closest('[data-glass-preset]')){
+      for(const [key,value] of Object.entries(liquidGlassRecommended()))post(component,key,value,true);
+      sync();return;
+    }
     const tab=event.target.closest('[data-glass-tab]');
     if(tab){store.tab=tab.dataset.glassTab;sync();return;}
     if(event.target.closest('[data-glass-toggle]')){post(component,'blurEdge',!store.values[component].blurEdge,true);paint(section);}
