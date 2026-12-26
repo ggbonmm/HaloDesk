@@ -36,7 +36,8 @@ struct DynamicIslandSessionOptions {
     std::function<void(const std::wstring&)> notify;
     std::function<void(dynamic_island::Action, const dynamic_island::Media&)> control;
     std::function<std::optional<dynamic_island::Media>()> externalMedia;
-    std::function<void(dynamic_island::Action)> externalControl;
+    std::function<void(dynamic_island::Action)> externalControl; // legacy isolated callers
+    std::function<void(dynamic_island::Action, const dynamic_island::Media&)> externalTargetControl;
     std::function<std::optional<dynamic_island::Media>(const dynamic_island::Media&, bool)> externalRequestPlaying;
     // Legacy injection hook retained for isolated callers that do not provide
     // the shared, track-bound request path.

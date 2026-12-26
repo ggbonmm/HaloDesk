@@ -1303,6 +1303,8 @@ struct DynamicIslandSession::Impl {
                 }
             }
             else if(toggle&&options.externalSetPlaying)options.externalSetPlaying(play);
+            else if(external&&model.Playback().available&&options.externalTargetControl)
+                options.externalTargetControl(action,model.Playback());
             else if(options.externalControl)options.externalControl(action);
             if(toggle&&!sharedExternalRequest){
                 Expect(model.Playback(),play);

@@ -279,7 +279,7 @@ struct DesktopApplication::State {
                 else externalLyrics.Clear();
                 return media;
             };
-            value.externalControl=[this](dynamic_island::Action action){systemMedia.Control(action);};
+            value.externalTargetControl=[this](dynamic_island::Action action,const dynamic_island::Media& shown){systemMedia.Control(action,shown);};
             value.externalRequestPlaying=[this](const dynamic_island::Media& media,bool playing){
                 return RequestExternalPlaying(media,playing);
             };
@@ -715,8 +715,12 @@ struct DesktopApplication::State {
                 if(auto updated=RequestExternalPlaying(*media,!media->playing))
                     dynamicIsland.UpdateExternal(std::move(*updated));
             }
-            else if(command.action==ui::MusicAction::Previous)systemMedia.Control(dynamic_island::Action::Previous);
-            else if(command.action==ui::MusicAction::Next)systemMedia.Control(dynamic_island::Action::Next);
+            else if(command.action==ui::MusicAction::Previous||command.action==ui::MusicAction::Next){
+                const auto media=systemMedia.Snapshot();
+                if(!media||!media->available||media->id!=command.id)return;
+                systemMedia.Control(command.action==ui::MusicAction::Previous?
+                    dynamic_island::Action::Previous:dynamic_island::Action::Next,*media);
+            }
             return;
         }
     }
