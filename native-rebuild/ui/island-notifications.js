@@ -49,7 +49,7 @@ function inactiveKey(key,p){
   if(['sleepTime','sleepLeadMinutes'].includes(key))return !p.sleepEnabled;
   if(key==='offWorkTime'||key==='offWorkStyle')return !p.offWorkEnabled;
   if(key==='temperatureDropDegrees')return !p.weatherTemperatureDrop;
-  if(key==='messageCooldownSeconds')return !p.messagesQQ&&!p.messagesWeChat;
+  if(key==='messageCooldownSeconds')return !p.messagesQQ&&!p.messagesWeChat&&!p.messagesSystem;
   if(key==='batteryLowThreshold'||key==='batteryTieredAlerts')return !p.batteryLowEnabled;
   return false;
 }
@@ -136,6 +136,7 @@ export function islandNotificationsPage(state){
     '<div class="in-card">',
     row({id:'qq',key:'messagesQQ',label:t('QQ 通知','QQ notifications'),hint:t('接收 QQ 的系统通知或注意提示','QQ system notifications or attention alerts'),group:'messages',p,disabled}),
     row({id:'wechat',key:'messagesWeChat',label:t('微信提醒','WeChat alerts'),hint:t('仅提示应用有新提醒，不读取聊天正文','App attention alerts without reading chat content'),group:'messages',p,disabled}),
+    row({id:'lume',key:'messagesSystem',label:t('系统通知进岛','System notifications'),hint:t('所有软件发到 Windows 通知中心的通知都显示在灵动岛上，带应用头像','Every app notification in the Windows notification center appears on the island with its app icon'),group:'messages',p,disabled}),
     row({id:'preview',key:'messagePreview',label:t('显示消息摘要','Show message preview'),hint:t('仅对支持内容预览的通知生效，默认关闭','For notifications that support previews; off by default'),group:'messages',p,disabled}),
     '<div class="in-row-shell" data-island-notification-row="messageCooldownSeconds"><div class="in-row"><span class="in-icon in-icon--update" aria-hidden="true">'+icons.bell+'</span><div class="in-row__text"><span class="in-row__label">'+t('提醒冷却','Alert cooldown')+'</span><small>'+t('连续消息防刷屏间隔（1–45 秒）','Gap between repeated alerts (1–45 s)')+'</small></div><div class="in-row__controls"><span class="in-field__input in-row__number"><input type="number" min="1" max="45" step="1" value="'+h(p.messageCooldownSeconds)+'" inputmode="numeric" data-island-notification-key="messageCooldownSeconds" aria-label="'+h(t('提醒冷却','Alert cooldown'))+'"'+disabledAttr(disabled||inactiveKey('messageCooldownSeconds',p))+'><span>'+t('秒','s')+'</span></span></div></div></div>',
     '<div class="in-connection"><span class="in-connection__symbol">'+icons.bell+'</span><div><div class="in-connection__heading"><span>'+t('消息状态','Message status')+'</span><span class="in-state-tag" data-island-notification-connection-tag>'+h(connection(state).tag)+'</span></div><p data-island-notification-connection-text>'+h(connection(state).text)+'</p></div></div></div>',

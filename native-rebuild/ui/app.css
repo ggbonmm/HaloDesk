@@ -1557,7 +1557,8 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
   padding: 9px; background: var(--hd-control); border: 1px solid var(--hd-line);
   border-radius: var(--hd-radius-md); color: var(--hd-text); text-align: left; cursor: pointer;
 }
-.desktop-layout-option:hover { background: var(--hd-control-hover); }
+.desktop-layout-option:hover:not(:disabled) { background: var(--hd-control-hover); }
+.desktop-layout-option:disabled { opacity: 0.55; cursor: default; }
 .desktop-layout-option[aria-pressed="true"] {
   border-color: var(--hd-accent);
   box-shadow: inset 0 0 0 1px var(--hd-accent), 0 0 0 3px var(--hd-accent-soft);

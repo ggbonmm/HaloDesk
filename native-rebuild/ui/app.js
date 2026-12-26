@@ -44,6 +44,12 @@ import {
   normalizeDesktopLayout,
   dockLayoutIntent,
   syncLayoutControls,
+  layoutApplyPlan,
+  layoutIntentReady,
+  layoutIntentDead,
+  readLayoutSnapshot,
+  writeLayoutSnapshot,
+  clearLayoutSnapshot,
 } from "./desktop-layouts.js";
 
 const bridge = createBridge();
@@ -122,6 +128,7 @@ const musicDesktopController = createMusicDesktop({
   send: (action, fields) => bridge.musicDesktop(action, fields),
   onChange: value => {
     musicDesktopState = value;
+    pumpLayoutQueue();
     syncMusicDesktopControls(content, value);
     syncMusicDesktopSettings(content, value);
     glass.sync();
@@ -208,10 +215,56 @@ function openMusicDesktopSettings() {
   else dispatch({ type: 'navigate', view: 'musicDesktop' });
   if (!musicDesktopState.pending) musicDesktopController.load();
 }
+// Layout apply queue: widget scopes can go in parallel, but the
+// three Dock fields share one scope and a request sent while that
+// scope is saving would be dropped, so intents wait their turn here
+// and are pumped whenever host state settles.
+let layoutQueue = [], layoutPumping = false;
+function pumpLayoutQueue() {
+  if (layoutPumping) return;
+  layoutPumping = true;
+  try {
+    while (layoutQueue.length) {
+      const intent = layoutQueue[0];
+      if (intent.scope === 'musicDesktop') {
+        if (musicDesktopState.pending) break;
+        layoutQueue.shift();
+        musicDesktopController.setEnabled(intent.value);
+        continue;
+      }
+      if (layoutIntentDead(state, intent)) { layoutQueue.shift(); continue; }
+      if (!layoutIntentReady(state, intent)) break;
+      layoutQueue.shift();
+      request(intent.scope, intent.key, intent.value);
+    }
+  } finally { layoutPumping = false; }
+}
+function applyDesktopLayout(requested) {
+  const plan = layoutApplyPlan(state, musicDesktopState, requested, readLayoutSnapshot());
+  if (!plan) {
+    showNotice(t('组件状态还在加载，稍等一下再切换形态', 'Widget states are still loading; try the layout again in a moment.'));
+    return;
+  }
+  if (plan.snapshot) writeLayoutSnapshot(plan.snapshot);
+  if (plan.clearSnapshot) clearLayoutSnapshot();
+  desktopLayout = requested;
+  writeDesktopLayout(requested);
+  layoutQueue = [...plan.intents];
+  if (plan.musicEnabled !== null) layoutQueue.push({ scope: 'musicDesktop', value: plan.musicEnabled });
+  render();
+  pumpLayoutQueue();
+  content.querySelector(`[data-desktop-layout="${requested}"]`)?.focus({ preventScroll: true });
+  showNotice({
+    classic: t('已切回灵动岛形态，恢复你原来的组件组合', 'Island layout restored with your own widget combination.'),
+    minimal: t('已切换极简桌面：只留时钟、天气、待办，Dock 移到右侧', 'Minimal layout applied: clock, weather and tasks only, Dock on the right.'),
+    workbench: t('已切换桌面工作台：性能、时钟、天气、待办、日历，Dock 移到左侧', 'Workbench layout applied: performance, clock, weather, tasks and calendar, Dock on the left.'),
+  }[requested]);
+}
 function dispatch(event) {
   const previousState = state;
   state = reduce(state, event);
   syncLayoutControls(content, state, desktopLayout);
+  pumpLayoutQueue();
   glass.sync();
   if ((event.type === 'host' && event.message.type === 'island-notifications-state') ||
       (['request', 'unavailable'].includes(event.type) && event.scope === 'island-notifications')) {
@@ -325,12 +378,8 @@ content.addEventListener("click", (event) => {
   notices.dismiss();
   if (button.dataset.desktopLayout) {
     const requested = button.dataset.desktopLayout;
-    if (["home", "desktopBeauty"].includes(state.view) && normalizeDesktopLayout(requested) === requested) {
-      desktopLayout = requested;
-      writeDesktopLayout(requested);
-      render();
-      content.querySelector(`[data-desktop-layout="${requested}"]`)?.focus({ preventScroll: true });
-    }
+    if (["home", "desktopBeauty"].includes(state.view) && normalizeDesktopLayout(requested) === requested)
+      applyDesktopLayout(requested);
   } else if (button.dataset.layoutDockSetting) {
     if (["home", "desktopBeauty"].includes(state.view)) {
       const intent = dockLayoutIntent(state, desktopLayout, button.dataset.layoutDockSetting);
@@ -552,7 +601,7 @@ render();
 initialized = true;
 prepareInitialView(content).then(() => {
   if (!bridge.send("ready")) dispatch({ type: "unavailable", scope: "all" });
-  else applicationSettings.requestSnapshot();
+  else { applicationSettings.requestSnapshot(); musicDesktopController.load(); }
   showWhatsNewIfNeeded();
 }).catch(() => {
   showNotice(t("首页资源加载失败，请检查安装包内的界面资源。", "Could not load home page resources. Check the UI resources in the installation package."));

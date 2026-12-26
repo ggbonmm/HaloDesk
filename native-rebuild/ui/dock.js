@@ -281,7 +281,7 @@ export function dockPage(state,tab='dock') {
   const positionOptions=[['center',t('居中','Center')],['left',firstOffset],['right',lastOffset]];
   const mainBody=
     appearance(`<div class="setting-row">${rangeControl('dock-icon-scale',t('图标大小','Icon size'),state.dock.iconScale,50,120,'%',disabled)}</div>`+
-    `<div class="setting-row">${rangeControl('dock-icon-spacing',t('图标间距','Icon spacing'),state.dock.iconSpacing??10,4,24,' px',disabled)}</div>`)+
+    `<div class="setting-row">${rangeControl('dock-icon-spacing',t('图标间距','Icon spacing'),state.dock.iconSpacing??12,4,24,' px',disabled)}</div>`)+
     settingsGroup(`<div class="setting-row"><label for="dock-edge">${t('Dock栏位置','Dock position')}</label><select id="dock-edge" aria-label="${t('Dock栏位置','Dock position')}" ${disabled?'disabled':''}>${dockEdges().map(([value,label])=>`<option value="${value}" ${edge===value?'selected':''}>${label}</option>`).join('')}</select></div>`+
     `<div class="setting-row dock-position-row"><span class="setting-row__label" id="dock-position-label">${positionLabel}</span><div class="island-appearance__segments" id="dock-position-mode" role="group" aria-labelledby="dock-position-label">${positionOptions.map(([value,label])=>
       `<button type="button" data-dock-position="${value}" aria-pressed="${positionMode===value}" ${disabled?'disabled':''}>${label}</button>`).join('')}</div></div>`+
@@ -392,7 +392,7 @@ export function syncDockControls(root,state) {
   syncRange('dock-icon-scale',state.dock.iconScale,50,120,'%');
   syncRange('dock-position-offset',state.dock.positionOffset??0,0,50,'%');
   syncRange('dock-bottom-offset',state.dock.bottomOffset??0,0,160,' px');
-  syncRange('dock-icon-spacing',state.dock.iconSpacing??10,4,24,' px');
+  syncRange('dock-icon-spacing',state.dock.iconSpacing??12,4,24,' px');
   syncRange('dock-reflection-ratio',state.dock.reflectionRatio??dockReflectionDefaults.reflectionRatio,0,100,'%',disabled||!state.dock.reflection);
   syncRange('dock-reflection-transparency',state.dock.reflectionTransparency??dockReflectionDefaults.reflectionTransparency,0,100,'%',disabled||!state.dock.reflection);
   const launchpadEnabled=state.dock.launchpadEnabled??true;
