@@ -9,7 +9,7 @@ import { desktopLayoutControls, featuredWidgetIds, normalizeDesktopLayout } from
 const SEARCH_PAGE_SIZE = 24;
 const SUPPORTED_IDS = new Set([
   "clock", "calendar", "performance", "deviceBattery", "pomodoro",
-  "countdown", "moments", "spectrum", "almanac", "todayTodo",
+  "countdown", "courseSchedule", "moments", "spectrum", "almanac", "todayTodo",
   "weather", "organizer", "icons", "taskbar", "dock", "dynamicIsland", "music",
 ]);
 

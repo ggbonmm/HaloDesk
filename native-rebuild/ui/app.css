@@ -549,6 +549,12 @@ svg {
   color: rgba(255,255,255,.45);
   font-size: 14px;
 }
+.dock-contents-note {
+  margin: 0;
+  color: rgba(255,255,255,.55);
+  font-size: 14px;
+  line-height: 1.6;
+}
 .setting-range {
   width: min(420px, 100%);
   display: grid;
@@ -1599,6 +1605,38 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 .desktop-layout-fields button:hover:not(:disabled) { background: var(--hd-control-hover); }
 .desktop-layout-fields button:disabled { opacity: 0.55; cursor: default; }
 .desktop-layout-actions small { color: var(--hd-text-muted); line-height: 1.4; }
+/* Dock style presets: offline previews only, themed via --hd-* tokens. */
+.dock-style-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dock-style-option {
+  display: flex; flex-direction: column; align-items: flex-start; min-width: 0; gap: 6px;
+  padding: 9px; background: var(--hd-control); border: 1px solid var(--hd-line);
+  border-radius: var(--hd-radius-md); color: var(--hd-text); text-align: left; cursor: pointer;
+}
+.dock-style-option:hover:not(:disabled) { background: var(--hd-control-hover); }
+.dock-style-option:disabled { opacity: 0.55; cursor: default; }
+.dock-style-option[aria-pressed="true"] {
+  border-color: var(--hd-accent);
+  box-shadow: inset 0 0 0 1px var(--hd-accent), 0 0 0 3px var(--hd-accent-soft);
+}
+.dock-style-option small { color: var(--hd-text-secondary); line-height: 1.35; }
+.dock-style-note { margin: 10px 0 0; font-size: 12px; color: var(--hd-text-secondary); }
+.dock-style-art {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; aspect-ratio: 3 / 1; padding: 6px;
+  border: 1px solid var(--hd-line-strong); border-radius: var(--hd-radius-sm);
+  background: linear-gradient(135deg, #485270, #181c2c 60%, #372944);
+}
+.dock-style-art i { display: block; width: 14px; aspect-ratio: 1; background: #b9d8ff; border-radius: 4px; }
+.dock-style-art i:nth-child(2n) { background: #d9b4f4; }
+.dock-style-art--clear-glass { box-shadow: inset 0 0 0 18px rgba(202, 210, 246, 0.16); }
+.dock-style-art--soft-frost { box-shadow: inset 0 0 0 18px rgba(230, 238, 250, 0.34); }
+.dock-style-art--dark-acrylic { box-shadow: inset 0 0 0 18px rgba(16, 19, 26, 0.72); }
+.dock-style-art--minimal { background: linear-gradient(135deg, #485270, #181c2c 60%, #372944); }
+.dock-style-art--minimal i { width: 12px; }
+.dock-style-art--colorful { box-shadow: inset 0 0 0 18px rgba(139, 92, 246, 0.34); }
+.dock-style-art--compact { gap: 2px; box-shadow: inset 0 0 0 22px rgba(230, 238, 250, 0.28); }
+.dock-style-art--compact i { width: 10px; border-radius: 3px; }
+@media (max-width: 720px) { .dock-style-options { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 720px) {
   .desktop-layout-options { grid-template-columns: 1fr; }
   .layout-art { max-width: 300px; }

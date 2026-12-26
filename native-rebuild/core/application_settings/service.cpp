@@ -132,6 +132,8 @@ bool Service::Save(const Preferences& preferences, bool saveAutostart, bool rest
                  decoded.preferences.launchpadHotkey != preferences.launchpadHotkey ||
                  decoded.preferences.clipboardHotkey != preferences.clipboardHotkey ||
                  decoded.preferences.screenshotHotkey != preferences.screenshotHotkey ||
+                 decoded.preferences.globalSearchEnabled != preferences.globalSearchEnabled ||
+                 decoded.preferences.globalSearchHotkey != preferences.globalSearchHotkey ||
                  decoded.preferences.autostart != autostartIntent_)) {
                 Fail("preferences-save");
                 return false;
@@ -270,6 +272,19 @@ bool Service::SetScreenshotHotkey(const std::string& hotkey) {
     if (!IsValidHotkeyString(hotkey)) { Fail("hotkey-invalid"); return false; }
     auto next = state_.preferences;
     next.screenshotHotkey = hotkey;
+    return Save(next);
+}
+bool Service::SetGlobalSearchEnabled(bool enabled) {
+    if (!Ready()) return false;
+    auto next = state_.preferences;
+    next.globalSearchEnabled = enabled;
+    return Save(next);
+}
+bool Service::SetGlobalSearchHotkey(const std::string& hotkey) {
+    if (!Ready()) return false;
+    if (!IsValidHotkeyString(hotkey)) { Fail("hotkey-invalid"); return false; }
+    auto next = state_.preferences;
+    next.globalSearchHotkey = hotkey;
     return Save(next);
 }
 bool Service::ApplyAutostart(bool enabled, bool restoring) {

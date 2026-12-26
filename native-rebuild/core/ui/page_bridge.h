@@ -250,6 +250,17 @@ enum class PageCommand {
     DockStatusNetworkOn, DockStatusNetworkOff,
     DockStatusVolumeOn, DockStatusVolumeOff,
     DockStatusBatteryOn, DockStatusBatteryOff,
+    // The course schedule. Upsert/Import carry a hex-encoded JSON payload and
+    // are parsed by ParseCourseSchedulePageJson, like the organizer rename.
+    CourseScheduleEnable, CourseScheduleDisable,
+    CourseScheduleLiquidGlass, CourseScheduleFrostedGlass, CourseScheduleAcrylic,
+    CourseScheduleMaterialNone, CourseScheduleReset,
+    CourseScheduleRemindOn, CourseScheduleRemindOff, CourseScheduleClear,
+    CourseScheduleUpsert, CourseScheduleImport,
+    CourseScheduleRemindMinutesFirst, CourseScheduleRemindMinutesLast = CourseScheduleRemindMinutesFirst + 119,
+    CourseScheduleRemoveFirst, CourseScheduleRemoveLast = CourseScheduleRemoveFirst + 199,
+    CourseScheduleScaleFirst, CourseScheduleScaleLast = CourseScheduleScaleFirst + 250,
+    CourseScheduleSemesterStartFirst, CourseScheduleSemesterStartLast = CourseScheduleSemesterStartFirst + 2932896,
 };
 
 // Only the exact, versioned page protocol is accepted; no normalization.
@@ -265,5 +276,14 @@ struct OrganizerRenamePageCommand {
 
 // The settings editor sends the collection ID and a bounded, hex-encoded UTF-8 title.
 std::optional<OrganizerRenamePageCommand> ParseOrganizerRenamePageJson(std::wstring_view json) noexcept;
+
+struct CourseSchedulePageCommand {
+    bool importSchedule = false;  // False: upsert one course; true: replace all.
+    std::string json;             // Decoded UTF-8 JSON payload.
+};
+
+// "v1|courseSchedule|upsert|<hex>" / "v1|courseSchedule|import|<hex>": the
+// payload is hex-encoded UTF-8 JSON, bounded like the stored schedule file.
+std::optional<CourseSchedulePageCommand> ParseCourseSchedulePageJson(std::wstring_view json) noexcept;
 
 }  // namespace lume::ui

@@ -63,6 +63,11 @@ struct IslandNotification {
     std::function<void()> dismiss{};
     // Callers with their own retry policy may decline queueing behind another notice.
     bool requireImmediate = false;
+    // History metadata: originating app display name and AppUserModelId
+    // for generic system toasts, so the history page can label and reopen
+    // them. Empty for built-in reminders (labelled by icon kind).
+    std::wstring historyApp{};
+    std::wstring historyAppId{};
 };
 enum class IslandSize { Small, Standard, Large };
 enum class IslandShape { Standard, Capsule };
@@ -77,6 +82,9 @@ struct IslandHistoryEntry {
     bool update = false;
     std::uint64_t id = 0;
     std::string icon{};
+    // Decoded app logo for generic system toasts (session-only; the
+    // persisted history keeps the app name and falls back to the icon key).
+    std::shared_ptr<const WidgetBitmap> iconBitmap{};
 };
 struct IslandTodo {
     std::string id;
@@ -181,7 +189,8 @@ public:
     // The session shares a single newest-first snapshot with all displays.
     void SetHistorySource(std::shared_ptr<const std::vector<IslandHistoryEntry>>,
                           std::function<bool(std::uint64_t)> openEntry = {},
-                          std::function<void(std::uint64_t)> deleteEntry = {});
+                          std::function<void(std::uint64_t)> deleteEntry = {},
+                          std::function<void()> clearHistory = {});
     // Reconcile shared tool preferences/data after a management-page command.
     void RefreshTools();
     bool Start(const widget::Preferences&, const IslandDisplay& = {});

@@ -51,6 +51,12 @@ target_compile_definitions(lume-countdown-session PRIVATE UNICODE _UNICODE WIN32
 target_link_libraries(lume-countdown-session PUBLIC lume-countdown-view lume-platform-windows)
 lume_enable_native_warnings(lume-countdown-session)
 
+add_library(lume-course-schedule-session STATIC apps/shell/course_schedule_session.cpp)
+target_include_directories(lume-course-schedule-session PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(lume-course-schedule-session PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+target_link_libraries(lume-course-schedule-session PUBLIC lume-course-schedule-view lume-platform-windows)
+lume_enable_native_warnings(lume-course-schedule-session)
+
 add_library(lume-weather-session STATIC apps/shell/weather_session.cpp platform/windows/weather/weather_tooltip.cpp)
 
 add_library(lume-organizer-session STATIC apps/shell/organizer_session.cpp platform/windows/organizer/desktop_organizer_source.cpp)
@@ -95,6 +101,10 @@ add_subdirectory(platform/windows/minimize_animation)
 
 include(cmake/ApplicationSettings.cmake)
 
+include(cmake/FileShelf.cmake)
+
+include(cmake/WindowSnap.cmake)
+
 include(cmake/Dock.cmake)
 
 include(cmake/DynamicIsland.cmake)
@@ -110,6 +120,14 @@ target_include_directories(lume-today-todo-session PUBLIC ${CMAKE_CURRENT_SOURCE
 target_compile_definitions(lume-today-todo-session PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
 target_link_libraries(lume-today-todo-session PUBLIC lume-native-calendar lume-widget-window lume-platform-windows)
 lume_enable_native_warnings(lume-today-todo-session)
+
+# Screenshot tools: region capture, pinned screenshots and local OCR behind
+# global hotkeys and the tray menu.
+add_library(lume-screenshot-session STATIC apps/shell/screenshot_session.cpp)
+target_include_directories(lume-screenshot-session PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(lume-screenshot-session PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+target_link_libraries(lume-screenshot-session PUBLIC lume-screenshot-editor PRIVATE user32)
+lume_enable_native_warnings(lume-screenshot-session)
 
 add_library(lume-desktop-application STATIC apps/shell/desktop_application.cpp apps/shell/glass_settings_session.cpp apps/shell/diagnostic_operations.cpp apps/shell/island_adapter.cpp platform/windows/application_tray.cpp
   platform/windows/shell_activation.cpp)
@@ -135,5 +153,5 @@ lume_enable_native_warnings(lume-diagnostic-job-session)
 
 target_include_directories(lume-desktop-application PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(lume-desktop-application PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(lume-desktop-application PUBLIC lume-calendar-session lume-today-todo-session lume-performance-session lume-device-battery-session lume-pomodoro-session lume-countdown-session lume-moments-session lume-spectrum-session lume-almanac-session lume-weather-session lume-organizer-session lume-desktop-icons-session lume-taskbar-session lume-minimize-animation-runtime lume-native-clock lume-page-window lume-native-reminder lume-application-settings-session lume-external-lyrics lume-dock-session lume-dynamic-island lume-music-desktop-session PRIVATE lume-material-permission-session lume-diagnostic-job-session lume-desktop-service-lifecycle shell32 ole32 bcrypt)
+target_link_libraries(lume-desktop-application PUBLIC lume-calendar-session lume-today-todo-session lume-performance-session lume-device-battery-session lume-pomodoro-session lume-countdown-session lume-course-schedule-session lume-moments-session lume-spectrum-session lume-almanac-session lume-weather-session lume-organizer-session lume-desktop-icons-session lume-taskbar-session lume-minimize-animation-runtime lume-native-clock lume-page-window lume-native-reminder lume-application-settings-session lume-external-lyrics lume-dock-session lume-dynamic-island lume-music-desktop-session lume-file-shelf lume-window-snap lume-global-search PRIVATE lume-material-permission-session lume-diagnostic-job-session lume-desktop-service-lifecycle lume-screenshot-session shell32 ole32 bcrypt)
 lume_enable_native_warnings(lume-desktop-application)

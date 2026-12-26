@@ -231,6 +231,7 @@ std::string GetCalendarPreferencesPath() { return PreferencesPath(L"calendar-pre
 std::string GetPerformancePreferencesPath() { return PreferencesPath(L"performance-preferences.json"); }
 std::string GetPomodoroPreferencesPath() { return PreferencesPath(L"pomodoro-preferences.json"); }
 std::string GetCountdownPreferencesPath() { return PreferencesPath(L"countdown-preferences.json"); }
+std::string GetCourseSchedulePreferencesPath() { return PreferencesPath(L"course-schedule-preferences.json"); }
 std::string GetMomentsPreferencesPath() { return PreferencesPath(L"moments-preferences.json"); }
 std::string GetSpectrumPreferencesPath() { return PreferencesPath(L"spectrum-preferences.json"); }
 std::string GetAlmanacPreferencesPath() { return PreferencesPath(L"almanac-preferences.json"); }
@@ -241,6 +242,7 @@ std::string GetRadialPreferencesPath() { return PreferencesPath(L"radial-prefere
 std::string GetDockPreferencesPath() { return PreferencesPath(L"dock-preferences.json"); }
 std::string GetDynamicIslandPreferencesPath() { return PreferencesPath(L"dynamic-island-preferences.json"); }
 std::string GetDesktopIconsPreferencesPath() { return PreferencesPath(L"desktop-icons-preferences.json"); }
+std::string GetFileShelfPreferencesPath() { return PreferencesPath(L"file-shelf.txt"); }
 std::string GetTaskbarPreferencesPath() { return PreferencesPath(L"taskbar-state.json"); }
 std::string GetMinimizePreferencesPath() { return PreferencesPath(L"minimize-animation-preferences.json"); }
 std::string GetMusicPreferencesPath() { return PreferencesPath(L"music-preferences.json"); }

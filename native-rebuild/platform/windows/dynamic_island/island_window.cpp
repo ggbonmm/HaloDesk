@@ -69,7 +69,7 @@ constexpr float PageWidth = 404, PageHeight = 208;  // Reminder page.
 constexpr float ReminderHeight = 228, ToolWidth = 360, ToolHeight = 184;
 constexpr float HistoryWidth = 460, HistoryHeight = 286;
 constexpr float HistoryTop = 62, HistoryBottom = 20, HistoryRowHeight = 64, HistoryRowStep = 70;
-constexpr int HistoryTabHit = 153, HistoryBackHit = 154, HistoryRowHit = 170;
+constexpr int HistoryTabHit = 153, HistoryBackHit = 154, HistoryClearHit = 155, HistoryRowHit = 170;
 constexpr UINT CopyFeedbackDurationMs=1100;
 constexpr float NoticeWidth = 340, NoticeHeight = 62;
 constexpr UINT NoticeMilliseconds = 9000;
@@ -341,6 +341,7 @@ struct IslandWindow::Impl {
     std::shared_ptr<const std::vector<IslandHistoryEntry>> history;
     std::function<bool(std::uint64_t)> openHistoryEntry;
     std::function<void(std::uint64_t)> deleteHistoryEntry;
+    std::function<void()> clearHistory;
     float historyScroll = 0;
     std::uint64_t historyDetail = 0;
     float historyDetailScroll = 0, historyDetailHeight = 0;
@@ -2473,6 +2474,7 @@ struct IslandWindow::Impl {
     }
     void DrawHistoryIcon(const IslandHistoryEntry& entry, float x, float y, float alpha) {
         auto& c = *canvas;
+        if (entry.iconBitmap && c.ImageBitmap(entry.iconBitmap, {x, y, 26, 26}, alpha)) return;
         if (const auto iconBitmap = notificationIcons.Load(entry.icon);
             iconBitmap && c.ImageBitmap(iconBitmap, {x, y, 26, 26}, alpha)) return;
 
@@ -2545,10 +2547,14 @@ struct IslandWindow::Impl {
             return;
         }
         auto& c = *canvas;
-        c.Text(view.english ? L"Reminder history" : L"提醒历史", {20, 34, w - 40, 24}, 15, 0xffffff,
+        c.Text(view.english ? L"Message history" : L"消息历史", {20, 34, w - 40, 24}, 15, 0xffffff,
                alpha, WidgetTextWeight::Semibold);
+        if (!history->empty() && clearHistory)
+            c.Text(view.english ? L"Clear" : L"清空", {w - 66, 36, 44, 20}, 12, 0xffffff,
+                   (hoverHit == HistoryClearHit ? .95f : .55f) * alpha, WidgetTextWeight::Normal,
+                   WidgetTextAlign::Right);
         if (history->empty()) {
-            c.Text(view.english ? L"No reminders yet" : L"暂无提醒记录", {20, h / 2, w - 40, 22}, 13,
+            c.Text(view.english ? L"No messages yet" : L"暂无消息记录", {20, h / 2, w - 40, 22}, 13,
                    0xffffff, .5f * alpha, WidgetTextWeight::Normal, WidgetTextAlign::Center);
             return;
         }
@@ -3140,6 +3146,8 @@ struct IslandWindow::Impl {
         }
         if (page == IslandPage::History) {
             if (historyDetail && Inside({16 + viewSlide, 34, 24, 24}, x, y)) return HistoryBackHit;
+            if (!historyDetail && history && !history->empty() && clearHistory &&
+                Inside({width.x - 66 + viewSlide, 32, 48, 28}, x, y)) return HistoryClearHit;
             for (std::size_t i = 0; i < historyActions.size(); ++i)
                 if (Inside(historyActions[i].bounds, x, y)) return HistoryRowHit + static_cast<int>(i);
             return 299;
@@ -3383,6 +3391,13 @@ struct IslandWindow::Impl {
                 SetHistoryDetail(0);
                 Place();
             } else SetPage(IslandPage::History);
+            return;
+        }
+        if (hit == HistoryClearHit && page == IslandPage::History && !historyDetail) {
+            const auto clear = clearHistory;
+            if (clear) clear();
+            historyScroll = 0;
+            Place();
             return;
         }
         if (hit == HistoryBackHit && page == IslandPage::History && historyDetail) {
@@ -3843,7 +3858,7 @@ struct IslandWindow::Impl {
             }
             self->Hover(true);
             const auto hit = self->Hit(l);
-            SetCursor(LoadCursorW(nullptr,(hit==150||hit==151||hit==152||hit==HistoryTabHit||hit==HistoryBackHit||
+            SetCursor(LoadCursorW(nullptr,(hit==150||hit==151||hit==152||hit==HistoryTabHit||hit==HistoryBackHit||hit==HistoryClearHit||
                 (self->page==IslandPage::History&&hit>=HistoryRowHit&&hit<HistoryRowHit+static_cast<int>(self->historyActions.size()))||
                 (hit==400&&self->notice&&self->notice->update)||
                 hit==202||hit==203||hit==204||hit==ClipboardFilterHit||
@@ -4037,11 +4052,13 @@ void IslandWindow::SetTodoSource(IslandTodoSource source) {
 }
 void IslandWindow::SetHistorySource(std::shared_ptr<const std::vector<IslandHistoryEntry>> history,
                                     std::function<bool(std::uint64_t)> openEntry,
-                                    std::function<void(std::uint64_t)> deleteEntry) {
+                                    std::function<void(std::uint64_t)> deleteEntry,
+                                    std::function<void()> clearHistory) {
     const bool similar = impl_->history == history &&
         static_cast<bool>(impl_->deleteHistoryEntry) == static_cast<bool>(deleteEntry);
     impl_->openHistoryEntry = std::move(openEntry);
     impl_->deleteHistoryEntry = std::move(deleteEntry);
+    impl_->clearHistory = std::move(clearHistory);
     if (similar) return;
     impl_->history = std::move(history);
     if (impl_->page == IslandPage::History) {

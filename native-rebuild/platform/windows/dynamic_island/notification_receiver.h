@@ -16,6 +16,9 @@ struct NotificationReceiverOptions {
     int cooldownSeconds = 30;
     // Generic Windows notification-center toasts from every other app.
     bool system = false;
+    // Read WeChat's visible conversation list via UI Automation for message
+    // content (WeChat posts no toasts). Follows the WeChat switch.
+    bool wechatUia = true;
 };
 struct NotificationReceiverState {
     // QQ: disabled, package-required, access-required, requesting, denied,

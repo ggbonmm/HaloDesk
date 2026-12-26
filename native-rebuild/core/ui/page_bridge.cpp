@@ -65,6 +65,34 @@ std::optional<OrganizerRenamePageCommand> ParseOrganizerRenamePageJson(std::wstr
     } catch (...) { return {}; }
 }
 
+std::optional<CourseSchedulePageCommand> ParseCourseSchedulePageJson(std::wstring_view json) noexcept {
+    constexpr std::wstring_view upsertPrefix = L"\"v1|courseSchedule|upsert|";
+    constexpr std::wstring_view importPrefix = L"\"v1|courseSchedule|import|";
+    constexpr std::size_t maxHexLength = 2 * 256 * 1024;  // course_schedule::kMaxJsonBytes.
+    const bool importSchedule = json.substr(0, importPrefix.size()) == importPrefix;
+    const auto prefix = importSchedule ? importPrefix : upsertPrefix;
+    if (json.size() <= prefix.size() || json.size() > prefix.size() + maxHexLength + 1 ||
+        json.substr(0, prefix.size()) != prefix || json.back() != L'"') return {};
+    const auto hex = json.substr(prefix.size(), json.size() - prefix.size() - 1);
+    if (hex.empty() || hex.size() % 2 != 0) return {};
+    const auto hexDigit = [](wchar_t c) {
+        if (c >= L'0' && c <= L'9') return static_cast<int>(c - L'0');
+        if (c >= L'a' && c <= L'f') return static_cast<int>(c - L'a' + 10);
+        return -1;
+    };
+    try {
+        CourseSchedulePageCommand command;
+        command.importSchedule = importSchedule;
+        command.json.reserve(hex.size() / 2);
+        for (std::size_t i = 0; i < hex.size(); i += 2) {
+            const int high = hexDigit(hex[i]), low = hexDigit(hex[i + 1]);
+            if (high < 0 || low < 0) return {};
+            command.json.push_back(static_cast<char>((high << 4) | low));
+        }
+        return command;
+    } catch (...) { return {}; }
+}
+
 PageCommand ParsePageCommand(std::wstring_view message) noexcept {
     // The longest supported v1 message bounds work before any character access.
     constexpr std::wstring_view longestMessage = L"v1|dynamicIsland|calendarStyle|chinese-almanac";
@@ -109,6 +137,10 @@ PageCommand ParsePageCommand(std::wstring_view message) noexcept {
         {L"v1|pomodoro|scale|",50,300,PageCommand::PomodoroScaleFirst},
         {L"v1|countdown|scale|",50,300,PageCommand::CountdownScaleFirst},
         {L"v1|deviceBattery|scale|",50,300,PageCommand::DeviceBatteryScaleFirst},
+        {L"v1|courseSchedule|scale|",50,300,PageCommand::CourseScheduleScaleFirst},
+        {L"v1|courseSchedule|remindMinutes|",1,120,PageCommand::CourseScheduleRemindMinutesFirst},
+        {L"v1|courseSchedule|remove|",1,200,PageCommand::CourseScheduleRemoveFirst},
+        {L"v1|courseSchedule|semesterStart|",0,2932896,PageCommand::CourseScheduleSemesterStartFirst},
         {L"v1|weather|instance|",1,16,PageCommand::WeatherInstanceFirst},
         {L"v1|performance|instance|",1,16,PageCommand::PerformanceInstanceFirst},
         {L"v1|almanac|instance|",1,16,PageCommand::AlmanacInstanceFirst},
@@ -530,6 +562,16 @@ PageCommand ParsePageCommand(std::wstring_view message) noexcept {
         {L"v1|dock|summonMode|edge", PageCommand::DockSummonEdgeMode},
         {L"v1|dock|summonCapture|true", PageCommand::DockSummonCaptureBegin},
         {L"v1|dock|summonCapture|false", PageCommand::DockSummonCaptureEnd},
+        {L"v1|courseSchedule|enabled|true", PageCommand::CourseScheduleEnable},
+        {L"v1|courseSchedule|enabled|false", PageCommand::CourseScheduleDisable},
+        {L"v1|courseSchedule|material|liquid-glass", PageCommand::CourseScheduleLiquidGlass},
+        {L"v1|courseSchedule|material|frosted-glass", PageCommand::CourseScheduleFrostedGlass},
+        {L"v1|courseSchedule|material|acrylic", PageCommand::CourseScheduleAcrylic},
+        {L"v1|courseSchedule|material|none", PageCommand::CourseScheduleMaterialNone},
+        {L"v1|courseSchedule|reset", PageCommand::CourseScheduleReset},
+        {L"v1|courseSchedule|remind|true", PageCommand::CourseScheduleRemindOn},
+        {L"v1|courseSchedule|remind|false", PageCommand::CourseScheduleRemindOff},
+        {L"v1|courseSchedule|clear", PageCommand::CourseScheduleClear},
     };
     // Exact string_view equality also rejects embedded NUL and other controls.
     for (const auto& entry : commands) {

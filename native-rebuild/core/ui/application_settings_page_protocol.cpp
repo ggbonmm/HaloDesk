@@ -50,6 +50,8 @@ std::optional<ApplicationSettingsPageCommand> ParseApplicationSettingsPageJson(s
         else if (action == "launchpadHotkey") { command.action = ApplicationSettingsAction::SetLaunchpadHotkey; hasValue = true; }
         else if (action == "clipboardHotkey") { command.action = ApplicationSettingsAction::SetClipboardHotkey; hasValue = true; }
         else if (action == "screenshotHotkey") { command.action = ApplicationSettingsAction::SetScreenshotHotkey; hasValue = true; }
+        else if (action == "globalSearchEnabled") { command.action = ApplicationSettingsAction::GlobalSearchEnabled; hasValue = true; }
+        else if (action == "globalSearchHotkey") { command.action = ApplicationSettingsAction::SetGlobalSearchHotkey; hasValue = true; }
         else if (action == "exportConfigBackup") command.action = ApplicationSettingsAction::ExportConfigBackup;
         else if (action == "importConfigBackup") command.action = ApplicationSettingsAction::ImportConfigBackup;
         else if (action == "triggerScreenshot") command.action = ApplicationSettingsAction::TriggerScreenshot;
@@ -94,7 +96,8 @@ std::optional<ApplicationSettingsPageCommand> ParseApplicationSettingsPageJson(s
                 command.scalePercent = value.get<int>();
             } else if (command.action == ApplicationSettingsAction::SetLaunchpadHotkey ||
                        command.action == ApplicationSettingsAction::SetClipboardHotkey ||
-                       command.action == ApplicationSettingsAction::SetScreenshotHotkey) {
+                       command.action == ApplicationSettingsAction::SetScreenshotHotkey ||
+                       command.action == ApplicationSettingsAction::SetGlobalSearchHotkey) {
                 if (!value.is_string()) return {};
                 command.hotkey = value.get<std::string>();
                 if (!application_settings::IsValidHotkeyString(command.hotkey)) return {};

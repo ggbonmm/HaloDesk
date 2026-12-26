@@ -60,7 +60,9 @@ export function validApplicationSettingsCommand(action, fields) {
     return exact(fields, ["value"]) && typeof fields.value === "boolean";
   if (action === "autostart")
     return exact(fields, ["value"]) && typeof fields.value === "boolean";
-  if (["launchpadHotkey", "clipboardHotkey", "screenshotHotkey"].includes(action))
+  if (action === "globalSearchEnabled")
+    return exact(fields, ["value"]) && typeof fields.value === "boolean";
+  if (["launchpadHotkey", "clipboardHotkey", "screenshotHotkey", "globalSearchHotkey"].includes(action))
     return exact(fields, ["value"]) && validHotkeyString(fields.value);
   return ["snapshot", "checkUpdate", "downloadUpdate", "installUpdate",
     "chooseWallpaperDirectory", "chooseDataDirectory", "chooseGame",
@@ -98,11 +100,15 @@ export function validApplicationSettingsState(message) {
     if (typeof message.highPriorityStartup !== "boolean") return false;
     base.push("highPriorityStartup");
   }
-  for (const key of ["launchpadHotkey", "clipboardHotkey", "screenshotHotkey"]) {
+  for (const key of ["launchpadHotkey", "clipboardHotkey", "screenshotHotkey", "globalSearchHotkey"]) {
     if (Object.hasOwn(message || {}, key)) {
       if (!validHotkeyString(message[key])) return false;
       base.push(key);
     }
+  }
+  if (Object.hasOwn(message || {}, "globalSearchEnabled")) {
+    if (typeof message.globalSearchEnabled !== "boolean") return false;
+    base.push("globalSearchEnabled");
   }
   if (Object.hasOwn(message || {}, "backupStatus")) {
     if (!["exported", "imported", "error"].includes(message.backupStatus)) return false;

@@ -1,5 +1,6 @@
 add_library(lume-dynamic-island STATIC
   core/dynamic_island/island_model.cpp
+  core/dynamic_island/do_not_disturb.cpp
   apps/shell/dynamic_island_session.cpp
   apps/shell/island_notification_preferences.cpp
   apps/shell/island_tools_preferences.cpp
@@ -13,6 +14,7 @@ add_library(lume-dynamic-island STATIC
   platform/windows/dynamic_island/island_preview.cpp
   platform/windows/dynamic_island/system_media_session.cpp
   platform/windows/dynamic_island/netease_elog_reader.cpp
+  platform/windows/dynamic_island/wechat_uia_reader.cpp
   platform/windows/dynamic_island/player_position.cpp)
 target_sources(lume-dynamic-island INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/dynamic_island/island_assets.rc")
 target_include_directories(lume-dynamic-island PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

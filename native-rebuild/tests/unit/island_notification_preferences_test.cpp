@@ -3,6 +3,7 @@
 #include <iostream>
 #include <map>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 using Json = nlohmann::json;
@@ -60,10 +61,14 @@ int main() {
         Check(state["loaded"] == "fresh" && state["revision"] == 0 && files.writes == 0,
             "opening the page does not create or mutate settings");
         const auto defaults = state["preferences"];
-        Check(defaults.size() == 25 && defaults["updateEnabled"] == true && defaults["messageCooldownSeconds"] == 30 &&
+        Check(defaults.size() == 32 && defaults["updateEnabled"] == true && defaults["messageCooldownSeconds"] == 30 &&
             defaults["batteryLowEnabled"] == true && defaults["batteryLowThreshold"] == 20 &&
             defaults["batteryTieredAlerts"] == true && defaults["batteryFullEnabled"] == true &&
-            defaults["batteryConnectEnabled"] == true && !defaults.contains("careEnabled") && !defaults.contains("weatherEnabled") &&
+            defaults["batteryConnectEnabled"] == true &&
+            defaults["dndManual"] == false && defaults["dndScheduleEnabled"] == false &&
+            defaults["dndAllowQQ"] == false && defaults["dndAllowWeChat"] == false &&
+            defaults["dndSchedules"].is_array() && defaults["dndSchedules"].empty() &&
+            !defaults.contains("careEnabled") && !defaults.contains("weatherEnabled") &&
             !defaults.contains("messagesEnabled") && defaults["offWorkTime"] == "18:00" && defaults["offWorkStyle"] == "default",
             "current shape has direct child settings, battery alert defaults, an 18:00 work time and the unchanged default style");
         for (const auto* key : {"waterEnabled", "standEnabled", "sleepEnabled", "offWorkEnabled", "weatherSevere",
@@ -81,6 +86,8 @@ int main() {
             disabled["batteryLowEnabled"] = false;
             disabled["batteryFullEnabled"] = false;
             disabled["batteryConnectEnabled"] = false;
+            disabled["messagesSystem"] = false;
+            disabled["messagesWeChatUia"] = false;
             Check(State(invalid)["loaded"] == "failed" && State(invalid)["preferences"] == disabled &&
                 invalidFiles.writes == 0 && invalidFiles.values["invalid-notifications.json"] == original,
                 "partial, hybrid, unknown and malformed shapes fail closed without replacing the source file");
@@ -96,6 +103,13 @@ int main() {
             legacy.erase("batteryTieredAlerts");
             legacy.erase("batteryFullEnabled");
             legacy.erase("batteryConnectEnabled");
+            legacy.erase("dndManual");
+            legacy.erase("dndScheduleEnabled");
+            legacy.erase("dndAllowQQ");
+            legacy.erase("dndAllowWeChat");
+            legacy.erase("dndSchedules");
+            legacy.erase("messagesSystem");
+            legacy.erase("messagesWeChatUia");
             for (const auto* key : {"waterEnabled", "standEnabled", "sleepEnabled", "weatherSevere",
                     "weatherRain", "weatherTemperatureDrop", "messagesQQ", "messagesWeChat", "messagePreview"}) legacy[key] = true;
             legacy["careEnabled"] = (mask & 1) != 0;
@@ -138,9 +152,12 @@ int main() {
         }
         for (const auto& item : defaults.items()) {
             if (item.key() == "updateEnabled" || item.key() == "messageCooldownSeconds" ||
+                item.key() == "messagesSystem" || item.key() == "messagesWeChatUia" ||
                 item.key() == "batteryLowEnabled" || item.key() == "batteryLowThreshold" ||
                 item.key() == "batteryTieredAlerts" || item.key() == "batteryFullEnabled" ||
-                item.key() == "batteryConnectEnabled") continue;
+                item.key() == "batteryConnectEnabled" || item.key() == "dndManual" ||
+                item.key() == "dndScheduleEnabled" || item.key() == "dndAllowQQ" ||
+                item.key() == "dndAllowWeChat" || item.key() == "dndSchedules") continue;
             auto partial = defaults; partial.erase(item.key()); badShape(partial);
         }
         {
@@ -173,6 +190,56 @@ int main() {
                 !reopened.Snapshot().batteryTieredAlerts && !reopened.Snapshot().batteryFullEnabled &&
                 !reopened.Snapshot().batteryConnectEnabled,
                 "explicit update opt-out, cooldown and battery alert preferences survive reopening");
+        }
+        {
+            // Do-not-disturb fields are optional for older files and default
+            // off/empty; schedules round-trip and invalid shapes are rejected.
+            Files dndFiles;
+            auto priorDnd = defaults;
+            for (const auto* key : {"dndManual", "dndScheduleEnabled", "dndAllowQQ",
+                                    "dndAllowWeChat", "dndSchedules"}) priorDnd.erase(key);
+            dndFiles.values["dnd-notifications.json"] = Json{{"version", 1}, {"preferences", priorDnd}}.dump();
+            IslandNotificationPreferences dnd(dndFiles, "dnd.json");
+            Check(State(dnd)["loaded"] == "loaded" && !dnd.Snapshot().dndManual &&
+                !dnd.Snapshot().dndScheduleEnabled && dnd.Snapshot().dndSchedules.empty(),
+                "files predating do-not-disturb load with it off and no schedules");
+            const Json schedules = Json::array({
+                {{"enabled", true}, {"start", "22:00"}, {"end", "07:00"}, {"days", 31}},
+                {{"enabled", false}, {"start", "12:30"}, {"end", "13:30"}, {"days", 127}}});
+            Check(Set(dnd, "dndSchedules", schedules)["saved"] == true &&
+                Set(dnd, "dndScheduleEnabled", true)["saved"] == true &&
+                Set(dnd, "dndAllowWeChat", true)["saved"] == true &&
+                Set(dnd, "dndManual", true)["saved"] == true,
+                "do-not-disturb switches and schedules save");
+            IslandNotificationPreferences dndReopened(dndFiles, "dnd.json");
+            const auto& snap = dndReopened.Snapshot();
+            Check(snap.dndManual && snap.dndScheduleEnabled && snap.dndAllowWeChat && !snap.dndAllowQQ &&
+                snap.dndSchedules.size() == 2 && snap.dndSchedules[0].startMinute == 22 * 60 &&
+                snap.dndSchedules[0].endMinute == 7 * 60 && snap.dndSchedules[0].daysMask == 31 &&
+                !snap.dndSchedules[1].enabled,
+                "do-not-disturb settings survive reopening");
+            const auto beforeDndInvalid = State(dndReopened)["preferences"];
+            std::vector<Json> badValues;
+            badValues.push_back(Json::array({{{"enabled", true}, {"start", "22:00"}, {"end", "22:00"}, {"days", 127}}}));
+            badValues.push_back(Json::array({{{"enabled", true}, {"start", "24:00"}, {"end", "07:00"}, {"days", 127}}}));
+            badValues.push_back(Json::array({{{"enabled", true}, {"start", "22:00"}, {"end", "07:00"}, {"days", 128}}}));
+            badValues.push_back(Json::array({{{"enabled", true}, {"start", "22:00"}, {"end", "07:00"}}}));
+            badValues.push_back(Json::array({{{"enabled", true}, {"start", "22:00"}, {"end", "07:00"}, {"days", 127}, {"extra", 1}}}));
+            Json tooMany = Json::array();
+            for (int i = 0; i < 9; ++i)
+                tooMany.push_back({{"enabled", true}, {"start", "22:00"}, {"end", "07:00"}, {"days", 127}});
+            badValues.push_back(tooMany);
+            badValues.push_back(Json("22:00-07:00"));
+            for (const auto& bad : badValues) {
+                const auto writes = dndFiles.writes;
+                const auto rejected = Set(dndReopened, "dndSchedules", bad);
+                Check(rejected["saved"] == false && rejected["error"] == "invalid" &&
+                    rejected["preferences"] == beforeDndInvalid && dndFiles.writes == writes,
+                    "invalid do-not-disturb schedules never mutate confirmed preferences");
+            }
+            Check(Set(dndReopened, "dndSchedules", Json::array())["saved"] == true &&
+                dndReopened.Snapshot().dndSchedules.empty(),
+                "clearing all do-not-disturb schedules saves");
         }
         for (const auto* key : {"careEnabled", "weatherEnabled", "messagesEnabled"}) {
             auto hybrid = defaults; hybrid[key] = true; badShape(hybrid);

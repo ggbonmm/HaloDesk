@@ -11,6 +11,7 @@ enum class ApplicationSettingsAction {
     CheckUpdate, DownloadUpdate, InstallUpdate,
     ChooseWallpaperDirectory, SetWallpaperDirectory, ChooseDataDirectory, InterfaceScale, PreviewInterfaceScale, ChooseGame, RemoveGame,
     SetLaunchpadHotkey, SetClipboardHotkey, SetScreenshotHotkey,
+    GlobalSearchEnabled, SetGlobalSearchHotkey,
     ExportConfigBackup, ImportConfigBackup, TriggerScreenshot
 };
 struct ApplicationSettingsPageCommand {

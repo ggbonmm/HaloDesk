@@ -1,6 +1,8 @@
 #include "platform/windows/screenshot/screenshot_editor.h"
 #include "platform/windows/widget_ui/window_layer_policy.h"
 #include "platform/windows/screenshot/screenshot_render.h"
+#include "platform/windows/screenshot/ocr_engine.h"
+#include "core/screenshot/pin_model.h"
 #include "platform/windows/widget_ui/direct_write_text.h"
 #include "platform/windows/widget_ui/direct_write_edit.h"
 #include "platform/windows/widget_ui/direct_write_tooltip.h"
@@ -18,6 +20,7 @@ namespace lume::platform::windows::capture {
 namespace {
 using screenshot::Point;using screenshot::Rect;using screenshot::Tool;using screenshot::Annotation;
 constexpr wchar_t EditorClass[]=L"LumeScreenshotEditor",PinClass[]=L"LumeScreenshotPin";
+constexpr UINT OcrDoneMessage=WM_APP+71;
 constexpr std::uint32_t Colors[]{0x000000,0x808080,0x800000,0xff0000,0xff8000,0xffff00,0x008000,0x00a0e9,0x0055aa,0x4444aa,0x804080,0xeeeeee,
     0xffffff,0xc0c0c0,0xc08080,0xff8080,0xffc080,0xffff80,0x80c080,0x80d8ee,0x80a8d0,0xaaaadd,0xc080c0,0x333333};
 Gdiplus::Color Color(std::uint32_t rgb,BYTE alpha=255){return Gdiplus::Color(alpha,static_cast<BYTE>(rgb>>16),static_cast<BYTE>(rgb>>8),static_cast<BYTE>(rgb));}
@@ -43,6 +46,8 @@ struct ScreenshotEditor::Impl {
     screenshot::History history;Annotation pending;Tool tool=Tool::Select;Point anchor{},pointer{};
     int drag=0,variant=0,width=3,mosaicStrength=3,brushSize=39,fontSize=20,hover=-1;std::uint32_t color=0xff0000;bool drawing=false,selecting=false,closing=false,busy=false,active=false,exportBlocked=false;
     bool bold=false,italic=false,outline=false,sizeOpen=false,updatingControls=false,latestAdjustable=false;
+    bool ocrMode=false,ocrBusy=false;
+    screenshot::PinRegistry pinRegistry;
     Tool latestTool=Tool::Select;
     std::wstring fontFamily=L"Microsoft YaHei UI";
     HWND fontChoice=nullptr,fontSizeChoice=nullptr,strengthSlider=nullptr,strokeSlider=nullptr,strokeValue=nullptr,arrowChoice=nullptr;
@@ -60,7 +65,8 @@ struct ScreenshotEditor::Impl {
         return L"\u989c\u8272";
     }
     struct Pin {
-        Impl* owner=nullptr;HWND window=nullptr;Image image;float zoom=1;POINT offset{};
+        Impl* owner=nullptr;HWND window=nullptr;Image image;double zoom=1;POINT offset{};
+        std::uint64_t id=0;
         ~Pin(){if(window)DestroyWindow(window);}
         void Save(){if(!owner->Save(window,image)&&GetLastError()!=ERROR_CANCELLED)MessageBoxW(window,L"\u4fdd\u5b58\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5\u6216\u66f4\u6362\u76ee\u5f55",L"HaloDesk",MB_OK|MB_ICONWARNING);}
         static LRESULT CALLBACK Proc(HWND hwnd,UINT message,WPARAM w,LPARAM l){
@@ -76,22 +82,32 @@ struct ScreenshotEditor::Impl {
             case WM_MOUSEMOVE:if(GetCapture()==hwnd){POINT p{};GetCursorPos(&p);SetWindowPos(hwnd,nullptr,p.x-self->offset.x,p.y-self->offset.y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
             case WM_LBUTTONUP:if(GetCapture()==hwnd)ReleaseCapture();return 0;
             case WM_MOUSEWHEEL:{
-                self->zoom=std::clamp(self->zoom*(GET_WHEEL_DELTA_WPARAM(w)>0?1.1f:1/1.1f),.1f,4.f);
-                SetWindowPos(hwnd,nullptr,0,0,std::max(16,static_cast<int>(self->image.width*self->zoom)),std::max(16,static_cast<int>(self->image.height*self->zoom)),SWP_NOMOVE|SWP_NOZORDER);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+                self->zoom=screenshot::WheelPinZoom(self->zoom,GET_WHEEL_DELTA_WPARAM(w));
+                RECT current{};GetWindowRect(hwnd,&current);POINT cursor{};GetCursorPos(&cursor);
+                const Rect zoomed=screenshot::ZoomedPinRect({current.left,current.top,current.right,current.bottom},
+                    self->image.width,self->image.height,self->zoom,{cursor.x-current.left,cursor.y-current.top});
+                SetWindowPos(hwnd,nullptr,zoomed.left,zoomed.top,zoomed.Width(),zoomed.Height(),SWP_NOZORDER);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             case WM_LBUTTONDBLCLK:case WM_CLOSE:DestroyWindow(hwnd);return 0;
             case WM_KEYDOWN:
                 if(w==VK_ESCAPE)DestroyWindow(hwnd);
+                else if((GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&w=='O')self->owner->OcrPin(hwnd,self->image);
                 else if((GetKeyState(VK_CONTROL)&0x8000)&&w=='C'){if(!self->owner->Copy(hwnd,self->image))MessageBeep(MB_ICONWARNING);}
                 else if((GetKeyState(VK_CONTROL)&0x8000)&&w=='S')self->Save();
                 return 0;
             case WM_CONTEXTMENU:{
                 POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};if(p.x==-1&&p.y==-1)GetCursorPos(&p);
-                const auto command=LumeWidgetMenu::ShowItems(hwnd,p,{{L"\u590d\u5236",1},{L"\u4fdd\u5b58",2},{L"100%",3},{L"\u5173\u95ed",4}});
+                std::vector<LumeWidgetMenu::Action> items{{L"\u590d\u5236\u56fe\u7247",1},{L"\u4fdd\u5b58",2}};
+                if(self->owner->ports.ocrEnabled)items.push_back({L"\u8bc6\u522b\u6587\u5b57 OCR",5});
+                items.push_back({L"100%",3});items.push_back({L"\u5173\u95ed\u8d34\u56fe",4});
+                const auto command=LumeWidgetMenu::ShowItems(hwnd,p,items);
                 if(command==1){if(!self->owner->Copy(hwnd,self->image))MessageBeep(MB_ICONWARNING);}
                 else if(command==2)self->Save();
+                else if(command==5)self->owner->OcrPin(hwnd,self->image);
                 else if(command==3){self->zoom=1;SetWindowPos(hwnd,nullptr,0,0,self->image.width,self->image.height,SWP_NOMOVE|SWP_NOZORDER);InvalidateRect(hwnd,nullptr,FALSE);}
                 else if(command==4)DestroyWindow(hwnd);return 0;}
-            case WM_NCDESTROY:self->image={};self->window=nullptr;SetWindowLongPtrW(hwnd,GWLP_USERDATA,0);break;
+            case OcrDoneMessage:{std::unique_ptr<OcrOutcome> outcome(reinterpret_cast<OcrOutcome*>(l));
+                if(outcome)HandleOcrOutcome(hwnd,*outcome);return 0;}
+            case WM_NCDESTROY:self->owner->pinRegistry.Remove(self->id);self->image={};self->window=nullptr;SetWindowLongPtrW(hwnd,GWLP_USERDATA,0);break;
             }
             return DefWindowProcW(hwnd,message,w,l);
         }
@@ -107,8 +123,9 @@ struct ScreenshotEditor::Impl {
     }
     bool Copy(HWND owner,const Image& image){return ports.copy?ports.copy(owner,image):CopyImage(owner,image);}
     bool Save(HWND owner,const Image& image){return ports.save?ports.save(owner,image):SaveImage(owner,image);}
-    bool Start(){
-        if(active||busy)return true;
+    bool Start(bool ocr=false){
+        ocrMode=ocr&&ports.ocrEnabled;
+        if(active||busy){if(window)SetForegroundWindow(window);return true;}
         if(!EnsureGdiplus())return false;
         Stop();Image grabbed;POINT offset{};
         if(!ports.capture)DwmFlush();
@@ -148,10 +165,11 @@ struct ScreenshotEditor::Impl {
             for(int i=0;i<CommandCount;++i){TOOLINFOW ti{};ti.cbSize=TTTOOLINFOW_V2_SIZE;ti.uFlags=TTF_SUBCLASS;ti.hwnd=window;ti.uId=static_cast<UINT_PTR>(i+1);ti.lpszText=const_cast<wchar_t*>(CommandName(static_cast<Command>(i)));SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&ti));}
             for(int i=0;i<64;++i){TOOLINFOW ti{};ti.cbSize=TTTOOLINFOW_V2_SIZE;ti.uFlags=TTF_SUBCLASS;ti.hwnd=window;ti.uId=static_cast<UINT_PTR>(100+i);ti.lpszText=const_cast<wchar_t*>(L"");SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&ti));}
         }
+        if(ocrMode)error=L"\u6846\u9009\u6587\u5b57\u533a\u57df\uff0c\u6309 Enter \u8bc6\u522b\u6587\u5b57";
         active=true;ShowWindow(window,SW_SHOW);SetForegroundWindow(window);SetFocus(window);Repaint();return true;
     }
     void Stop(){
-        if(closing)return;closing=true;active=false;drawing=selecting=false;drag=0;busy=false;
+        if(closing)return;closing=true;active=false;drawing=selecting=false;drag=0;busy=false;ocrMode=false;ocrBusy=false;
         if(window&&GetCapture()==window)ReleaseCapture();
         EndText(false);
         if(tooltip){DestroyWindow(tooltip);tooltip=nullptr;}
@@ -421,15 +439,28 @@ struct ScreenshotEditor::Impl {
         return false;
     }
     Image Result()const{return selection.Valid()&&!drawing&&!selecting&&!drag&&!exportBlocked&&!edit?Crop(composed,selection):Image{};}
+    void ClosePins(){pins.clear();}
+    void OcrPin(HWND owner,const Image& image){
+        if(!ports.ocrEnabled||!image.Valid())return;
+        RecognizeTextAsync(owner,OcrDoneMessage,image);
+    }
+    void OcrSelection(){
+        if(!ports.ocrEnabled||ocrBusy||drawing||selecting||drag)return;
+        error.clear();EndText(true);
+        if(exportBlocked){error=L"\u6807\u6ce8\u672a\u4fdd\u5b58\uff0c\u8bf7\u64a4\u9500\u540e\u91cd\u65b0\u6807\u6ce8";Repaint();return;}
+        auto image=Result();if(!image.Valid())return;
+        ocrBusy=true;busy=true;error=L"\u6b63\u5728\u8bc6\u522b\u6587\u5b57\u2026";Repaint();
+        RecognizeTextAsync(window,OcrDoneMessage,std::move(image));
+    }
     void PinImage(Image image){
         pins.erase(std::remove_if(pins.begin(),pins.end(),[](const auto& p){return !p->window;}),pins.end());
-        std::size_t pixels=image.pixels.size();for(const auto& pin:pins)pixels+=pin->image.pixels.size();
-        if(pins.size()>=12||pixels>64u*1024u*1024u){error=L"\u8bf7\u5148\u5173\u95ed\u4e00\u5f20\u8d34\u56fe";Repaint();return;}
-        auto pin=std::make_unique<Pin>();pin->owner=this;pin->image=std::move(image);
+        const auto id=pinRegistry.Add(image.pixels.size());
+        if(!id){error=L"\u8bf7\u5148\u5173\u95ed\u4e00\u5f20\u8d34\u56fe";Repaint();return;}
+        auto pin=std::make_unique<Pin>();pin->owner=this;pin->id=*id;pin->image=std::move(image);
         WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.hInstance=instance;wc.lpszClassName=PinClass;wc.lpfnWndProc=Pin::Proc;wc.hCursor=LoadCursorW(nullptr,IDC_SIZEALL);wc.style=CS_DBLCLKS;
-        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
+        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){pinRegistry.Remove(*id);return;}
         HWND hwnd=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,PinClass,L"HaloDesk \u8d34\u56fe",WS_POPUP|WS_BORDER,origin.x+selection.left,origin.y+selection.top,pin->image.width,pin->image.height,nullptr,nullptr,instance,pin.get());
-        if(!hwnd){error=L"\u8d34\u56fe\u521b\u5efa\u5931\u8d25";Repaint();return;}
+        if(!hwnd){pinRegistry.Remove(*id);error=L"\u8d34\u56fe\u521b\u5efa\u5931\u8d25";Repaint();return;}
         window_layer::Register(hwnd,window_layer::Kind::Editor);
         pins.push_back(std::move(pin));Stop();ShowWindow(hwnd,SW_SHOW);SetForegroundWindow(hwnd);
     }
@@ -587,14 +618,15 @@ struct ScreenshotEditor::Impl {
         StretchDIBits(dc,dirty.left,dirty.top,dirty.Width(),dirty.Height(),dirty.left,0,dirty.Width(),dirty.Height(),rows,&info,DIB_RGB_COLORS,SRCCOPY);
     }
     void Key(WPARAM key){
-        if(busy)return;
+        if(busy&&!(ocrBusy&&key==VK_ESCAPE))return;
         const bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         if(key==VK_ESCAPE){Stop();return;}
         if(ctrl&&key=='Z'){Action((GetKeyState(VK_SHIFT)&0x8000)?Command::Redo:Command::Undo);return;}
         if(ctrl&&key=='Y'){Action(Command::Redo);return;}
+        if(ctrl&&(GetKeyState(VK_SHIFT)&0x8000)&&key=='O'){OcrSelection();return;}
         if(ctrl&&key=='C'){Action(Command::Copy);return;}
         if(ctrl&&key=='S'){Action(Command::Save);return;}
-        if(key==VK_RETURN&&selection.Valid()){Action(Command::Copy);return;}
+        if(key==VK_RETURN&&selection.Valid()){if(ocrMode)OcrSelection();else Action(Command::Copy);return;}
         if(key==VK_SPACE){EndText(true);tool=Tool::Select;Repaint();return;}
         if(!selection.Valid()||tool!=Tool::Select)return;
         const int step=(GetKeyState(VK_SHIFT)&0x8000)?10:1;
@@ -670,7 +702,12 @@ struct ScreenshotEditor::Impl {
                     return reinterpret_cast<LRESULT>(self->editBackground?self->editBackground:GetStockObject(WHITE_BRUSH));}
                 [[fallthrough]];
             case WM_CTLCOLORSTATIC:SetBkColor(reinterpret_cast<HDC>(w),RGB(250,250,250));SetTextColor(reinterpret_cast<HDC>(w),RGB(50,50,50));return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
-            case WM_LBUTTONDBLCLK:if(self->tool==Tool::Select&&self->selection.Contains({GET_X_LPARAM(l),GET_Y_LPARAM(l)}))self->Action(Command::Copy);return 0;
+            case OcrDoneMessage:{std::unique_ptr<OcrOutcome> outcome(reinterpret_cast<OcrOutcome*>(l));
+                // Stop first: the result viewer must not be owned by the
+                // editor window it outlives.
+                self->ocrBusy=false;self->busy=false;self->Stop();
+                if(outcome)HandleOcrOutcome(nullptr,*outcome);return 0;}
+            case WM_LBUTTONDBLCLK:if(self->tool==Tool::Select&&self->selection.Contains({GET_X_LPARAM(l),GET_Y_LPARAM(l)})){if(self->ocrMode)self->OcrSelection();else self->Action(Command::Copy);}return 0;
             case WM_CAPTURECHANGED:if(!self->closing&&(self->selecting||self->drawing||self->drag)){
                 if(self->drawing)self->Commit(self->pending);
                 self->selecting=self->drawing=false;self->drag=0;self->pending={};self->Refresh();}return 0;
@@ -696,8 +733,9 @@ struct ScreenshotEditor::Impl {
 };
 ScreenshotEditor::ScreenshotEditor(HINSTANCE i,EditorPorts p):impl_(std::make_unique<Impl>(i,std::move(p))){}
 ScreenshotEditor::~ScreenshotEditor()=default;
-bool ScreenshotEditor::Start(){try{return impl_->Start();}catch(...){impl_->Stop();return false;}}
+bool ScreenshotEditor::Start(bool ocrMode){try{return impl_->Start(ocrMode);}catch(...){impl_->Stop();return false;}}
 void ScreenshotEditor::Stop(){impl_->Stop();}
+void ScreenshotEditor::ClosePins(){impl_->ClosePins();}
 bool ScreenshotEditor::Active()const{return impl_->active;}
 HWND ScreenshotEditor::Handle()const{return impl_->window;}
 Image ScreenshotEditor::Result()const{return impl_->Result();}

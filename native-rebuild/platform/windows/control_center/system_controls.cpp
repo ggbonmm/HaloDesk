@@ -19,6 +19,25 @@ using Microsoft::WRL::ComPtr;
 std::atomic_bool controlsShuttingDown{false};
 std::mutex nativeControlsMutex;
 
+// Style unification (George, 2026-12-26): the tray overflow and quick
+// settings are Explorer-owned windows, so their native flat look clashes
+// with the Dock's glass. We cannot re-skin their contents without
+// injection (out of bounds), but DWM lets us align the frame: rounded
+// corners matching the Dock radius family, an acrylic backdrop, and a
+// hairline border. All calls are best-effort; older Windows ignores them.
+void UnifyShellPopupStyle(HWND window) {
+    if (!window || !IsWindow(window)) return;
+    constexpr DWORD kCornerPreference = 33;  // DWMWA_WINDOW_CORNER_PREFERENCE
+    constexpr DWORD kBorderColor = 34;       // DWMWA_BORDER_COLOR
+    constexpr DWORD kBackdropType = 38;      // DWMWA_SYSTEMBACKDROP_TYPE
+    const int cornerRound = 2;               // DWMWCP_ROUND
+    const int backdropAcrylic = 3;           // DWMSBT_TRANSIENTWINDOW
+    const COLORREF border = RGB(0x8a, 0x94, 0xa6);
+    DwmSetWindowAttribute(window, kCornerPreference, &cornerRound, sizeof(cornerRound));
+    DwmSetWindowAttribute(window, kBackdropType, &backdropAcrylic, sizeof(backdropAcrylic));
+    DwmSetWindowAttribute(window, kBorderColor, &border, sizeof(border));
+}
+
 // --- notification area overflow --------------------------------------------
 HWND Win10Chevron() {
     const HWND notify = FindWindowExW(FindWindowW(L"Shell_TrayWnd", nullptr), nullptr, L"TrayNotifyWnd", nullptr);
@@ -541,6 +560,7 @@ bool OpenTrayOverflow(POINT anchor, TrayPlacement placement) {
     }
     if (!overflow) return finish(false, invoked ? "tray-open-unconfirmed" : "overflow-button-unavailable");
     if (!AnchorOverflowOnce(overflow, anchor, placement, true)) return finish(false, "overflow-position");
+    UnifyShellPopupStyle(overflow);
     SetForegroundWindow(overflow);
     StartOverflowAnchorGuard(overflow, anchor, placement);
     return finish(VisibleTrayWindow(overflow), "overflow-visible");
@@ -648,6 +668,7 @@ bool ToggleNativeQuickSettings(RECT anchor, TrayPlacement placement) {
     if (!AnchorQuickSettingsOnce(window, anchor, placement, true)) {
         return finish(false, "quick-settings-position");
     }
+    UnifyShellPopupStyle(window);
     StartQuickSettingsAnchorGuard(window, anchor, placement);
     return finish(VisibleTrayWindow(window), "quick-settings-visible");
 }

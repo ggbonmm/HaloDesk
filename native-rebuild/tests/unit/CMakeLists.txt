@@ -9,6 +9,11 @@ target_link_libraries(lume-diagnostics-collector-test PRIVATE lume-core)
 lume_enable_native_warnings(lume-diagnostics-collector-test)
 add_test(NAME lume-diagnostics-collector-test COMMAND lume-diagnostics-collector-test)
 
+add_executable(lume-global-search-test global_search_test.cpp)
+target_link_libraries(lume-global-search-test PRIVATE lume-core)
+lume_enable_native_warnings(lume-global-search-test)
+add_test(NAME lume-global-search-test COMMAND lume-global-search-test)
+
 add_executable(lume-device-battery-model-test device_battery_model_test.cpp)
 target_link_libraries(lume-device-battery-model-test PRIVATE lume-core)
 lume_enable_native_warnings(lume-device-battery-model-test)
@@ -636,6 +641,11 @@ target_link_libraries(lume-lunar-calendar-test PRIVATE lume-core)
 lume_enable_native_warnings(lume-lunar-calendar-test)
 add_test(NAME lume-lunar-calendar-test COMMAND lume-lunar-calendar-test)
 
+add_executable(lume-course-schedule-test course_schedule_test.cpp)
+target_link_libraries(lume-course-schedule-test PRIVATE lume-core)
+lume_enable_native_warnings(lume-course-schedule-test)
+add_test(NAME lume-course-schedule-test COMMAND lume-course-schedule-test)
+
 add_executable(lume-calendar-layout-test calendar_layout_test.cpp)
 target_link_libraries(lume-calendar-layout-test PRIVATE lume-native-calendar)
 lume_enable_native_warnings(lume-calendar-layout-test)
@@ -1248,3 +1258,28 @@ endif()
 lume_enable_native_warnings(lume-organizer-drag-target-test)
 add_test(NAME lume-organizer-drag-target-test COMMAND lume-organizer-drag-target-test)
 set_tests_properties(lume-organizer-drag-target-test PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+
+# Screenshot tools: pure pin/OCR/settings logic plus the editor, image and
+# render suites that build-radial.ps1 already expects by these target names.
+add_executable(lume-screenshot-tools-test screenshot_tools_test.cpp)
+target_link_libraries(lume-screenshot-tools-test PRIVATE lume-core)
+lume_enable_native_warnings(lume-screenshot-tools-test)
+add_test(NAME lume-screenshot-tools-test COMMAND lume-screenshot-tools-test)
+
+add_executable(lume-screenshot-model-test screenshot_model_test.cpp)
+target_link_libraries(lume-screenshot-model-test PRIVATE lume-core)
+lume_enable_native_warnings(lume-screenshot-model-test)
+add_test(NAME lume-screenshot-model-test COMMAND lume-screenshot-model-test)
+
+foreach(probe IN ITEMS render image editor)
+  add_executable(lume-screenshot-${probe}-test screenshot_${probe}_test.cpp)
+  target_compile_definitions(lume-screenshot-${probe}-test PRIVATE
+    UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+  target_link_libraries(lume-screenshot-${probe}-test PRIVATE lume-screenshot-editor gdiplus comctl32 ole32)
+  if(MSVC)
+    target_compile_options(lume-screenshot-${probe}-test PRIVATE /utf-8)
+  endif()
+  lume_enable_native_warnings(lume-screenshot-${probe}-test)
+  add_test(NAME lume-screenshot-${probe}-test COMMAND lume-screenshot-${probe}-test)
+  set_tests_properties(lume-screenshot-${probe}-test PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+endforeach()

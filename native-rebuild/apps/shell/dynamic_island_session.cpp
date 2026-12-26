@@ -1,6 +1,7 @@
 #include "apps/shell/dynamic_island_session.h"
 #include "platform/windows/dynamic_island/off_work_voice_captions.h"
 #include "apps/shell/island_notification_preferences.h"
+#include "core/dynamic_island/do_not_disturb.h"
 #include "apps/shell/island_tools_preferences.h"
 #include "core/widget/widget_preferences_store.h"
 #include "platform/windows/local_settings_file_store.h"
@@ -28,7 +29,7 @@
 namespace lume::shell {
 using namespace platform::windows;
 namespace {
-constexpr std::size_t MaxHistoryEntries = 20;
+constexpr std::size_t MaxHistoryEntries = 100;
 constexpr std::size_t MaxHistoryBytes = 2 * 1024 * 1024;
 struct SavedReminder {
     std::string kind;
@@ -36,6 +37,11 @@ struct SavedReminder {
     std::int64_t displayedAt = 0;
     std::string taskId;
     std::uint64_t id = 0;
+    // Generic system toasts: originating app label and AppUserModelId
+    // (persisted), plus its decoded logo (session-only).
+    std::wstring appName, appId;
+    std::string iconKey;
+    std::shared_ptr<const WidgetBitmap> iconBitmap;
 };
 struct HistorySourceName {
     std::string_view kind;
@@ -57,6 +63,8 @@ constexpr HistorySourceName HistorySources[] = {
     {"temperature", L"降温", L"Temperature drop"},
     {"qq", L"QQ 通知", L"QQ"},
     {"wechat", L"微信提醒", L"WeChat"},
+    {"system", L"系统通知", L"System"},
+    {"battery", L"电池提醒", L"Battery"},
 };
 const HistorySourceName* FindHistorySource(std::string_view kind) {
     const auto found = std::find_if(std::begin(HistorySources), std::end(HistorySources),
@@ -289,7 +297,17 @@ struct DynamicIslandSession::Impl {
             std::string taskId;
             if (const auto target = row.find("taskId"); kind == "todo" && target != row.end() && target->is_string())
                 taskId = BoundedTaskId(target->get_ref<const std::string&>());
-            reminderHistory.push_back({kind, title, body, timestamp, std::move(taskId), ++nextReminderId});
+            std::wstring appName, appId;
+            std::string iconKey;
+            if (const auto value = row.find("appName"); value != row.end() && value->is_string())
+                appName = HistoryText(lume::text::Wide(value->get_ref<const std::string&>()), 64);
+            if (const auto value = row.find("appId"); value != row.end() && value->is_string())
+                appId = HistoryText(lume::text::Wide(value->get_ref<const std::string&>()), 256);
+            if (const auto value = row.find("iconKey"); value != row.end() && value->is_string() &&
+                value->get_ref<const std::string&>().size() <= 32)
+                iconKey = value->get_ref<const std::string&>();
+            reminderHistory.push_back({kind, title, body, timestamp, std::move(taskId), ++nextReminderId,
+                std::move(appName), std::move(appId), std::move(iconKey), nullptr});
         }
         if (overLimit) SaveHistory();
     }
@@ -304,6 +322,9 @@ struct DynamicIslandSession::Impl {
             entries.push_back({{"kind", row.kind}, {"title", lume::text::Utf8(row.title)},
                 {"body", lume::text::Utf8(row.body)}, {"displayedAt", row.displayedAt}});
             if (!row.taskId.empty()) entries.back()["taskId"] = row.taskId;
+            if (!row.appName.empty()) entries.back()["appName"] = lume::text::Utf8(row.appName);
+            if (!row.appId.empty()) entries.back()["appId"] = lume::text::Utf8(row.appId);
+            if (!row.iconKey.empty()) entries.back()["iconKey"] = row.iconKey;
         }
         const auto bytes = nlohmann::json{{"version", 1}, {"entries", std::move(entries)}}.dump();
         const auto temporary = path + ".tmp";
@@ -322,6 +343,8 @@ struct DynamicIslandSession::Impl {
         if (found == reminderHistory.end()) return false;
         const auto kind = found->kind;
         if (kind == "qq" || kind == "wechat") return notificationReceiver.OpenApp(kind, NotificationOpenOrigin::History);
+        if (kind == "system" && !found->appId.empty())
+            return notificationReceiver.OpenSystemApp(found->appId);
         if (kind == "todo" && !found->taskId.empty() && options.todos.openTask) {
             const auto taskId = found->taskId;
             options.todos.openTask(taskId);
@@ -353,41 +376,95 @@ struct DynamicIslandSession::Impl {
         SyncHistory();
         if ((kind == "wechat" || kind == "qq") && options.onAttentionCleared) options.onAttentionCleared(kind);
     }
+    void ClearHistory() {
+        if (stopped || reminderHistory.empty()) return;
+        auto previous = std::move(reminderHistory);
+        reminderHistory.clear();
+        if (!SaveHistory()) {
+            reminderHistory = std::move(previous);
+            return;
+        }
+        SyncHistory();
+    }
     void AttachHistory(IslandWindow& target) {
         target.SetHistorySource(reminderHistoryView,
             [this](std::uint64_t id) { return OpenHistoryEntry(id); },
-            [this](std::uint64_t id) { DeleteHistoryEntry(id); });
+            [this](std::uint64_t id) { DeleteHistoryEntry(id); },
+            [this] { ClearHistory(); });
     }
     void SyncHistory() {
         auto rows = std::make_shared<std::vector<IslandHistoryEntry>>();
         rows->reserve(reminderHistory.size());
         for (const auto& row : reminderHistory) {
             const auto* source = FindHistorySource(row.kind);
-            if (source) rows->push_back({english ? source->english : source->chinese,
-                row.title, row.body, HistoryTime(row.displayedAt), row.kind == "update", row.id, row.kind});
+            if (source) rows->push_back({row.appName.empty()
+                    ? std::wstring(english ? source->english : source->chinese) : row.appName,
+                row.title, row.body, HistoryTime(row.displayedAt), row.kind == "update", row.id,
+                row.iconKey.empty() ? row.kind : row.iconKey, row.iconBitmap});
         }
         reminderHistoryView = std::move(rows);
         EachWindow([&](auto& target) { AttachHistory(target); });
     }
     std::function<void()> RecordWhenShown(std::string kind, std::wstring_view title, std::wstring_view body,
-                                         std::string_view taskId = {}) {
+                                         std::string_view taskId = {}, std::wstring_view appName = {},
+                                         std::wstring_view appId = {}, std::string iconKey = {},
+                                         std::shared_ptr<const WidgetBitmap> iconBitmap = nullptr) {
         const auto savedTitle = HistoryText(title, 128);
         if (!FindHistorySource(kind) || savedTitle.empty()) return {};
         auto first = std::make_shared<bool>(true);
         return [this, first, kind = std::move(kind), savedTitle, savedBody = HistoryText(body, 512),
-                savedTaskId = BoundedTaskId(taskId)] {
+                savedTaskId = BoundedTaskId(taskId), savedAppName = HistoryText(appName, 64),
+                savedAppId = HistoryText(appId, 256), savedIconKey = std::move(iconKey),
+                savedIconBitmap = std::move(iconBitmap)] {
             if (stopped || !std::exchange(*first, false)) return;
             const auto shownAt = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
-            reminderHistory.push_front({kind, savedTitle, savedBody, shownAt, savedTaskId, ++nextReminderId});
+            reminderHistory.push_front({kind, savedTitle, savedBody, shownAt, savedTaskId, ++nextReminderId,
+                savedAppName, savedAppId, savedIconKey, savedIconBitmap});
             if (reminderHistory.size() > MaxHistoryEntries) reminderHistory.pop_back();
             SaveHistory();
             SyncHistory();
         };
     }
+    static std::string HistoryKind(const IslandNotification& notice) {
+        // Generic system toasts carry icon "lume" (or "wechat" for WeChat
+        // toasts) and battery alerts carry battery-* icon keys.
+        if (notice.icon == "lume") return "system";
+        if (notice.icon.rfind("battery", 0) == 0) return "battery";
+        return notice.icon;
+    }
+    // Scheduled/manual do-not-disturb from notification preferences. This is
+    // separate from the Dock hard switch (doNotDisturb above, which blocks
+    // every notice at the window): here whitelisted QQ / WeChat still pop,
+    // and silenced notices are recorded in history instead of queued.
+    dynamic_island::DndDecision DoNotDisturbFor(std::string_view kind) const {
+        const auto& p = notificationPreferences.Snapshot();
+        if (!p.dndManual && !p.dndScheduleEnabled) return {};
+        const auto tick = NotificationContext();
+        // localDay counts civil days since 1970-01-01 (a Thursday, index 3
+        // with Monday = 0), matching the reminder scheduler's clock source.
+        const int weekday = static_cast<int>(((tick.localDay + 3) % 7 + 7) % 7);
+        const dynamic_island::DndConfig config{p.dndManual, p.dndScheduleEnabled,
+            p.dndAllowQQ, p.dndAllowWeChat, p.dndSchedules};
+        return dynamic_island::EvaluateDoNotDisturb(config, {weekday, tick.minuteOfDay},
+            dynamic_island::DndSourceFromKind(kind));
+    }
     bool PresentNotification(IslandNotification notice) {
-        const auto body = notice.icon == "qq" || notice.icon == "wechat" ? std::wstring_view{} : std::wstring_view{notice.body};
-        notice.shown = RecordWhenShown(notice.icon, notice.title, body);
+        // Every notice that reaches the island also lands in message
+        // history, body included, so a burst can be found afterwards.
+        // Message notices are recorded when queued (below); the rest
+        // record when actually shown.
+        if (!notice.shown)
+            notice.shown = RecordWhenShown(HistoryKind(notice), notice.title, notice.body, {},
+                notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap);
+        if (const auto decision = DoNotDisturbFor(HistoryKind(notice)); decision.silenced) {
+            // Became active while queued (or a direct caller): record and
+            // consume instead of popping or deferring past the window.
+            if (notice.shown) notice.shown();
+            diag::Log("island-notifications", std::string("dnd-silenced type=") + notice.icon +
+                (decision.manual ? " reason=manual" : " reason=schedule"));
+            return true;
+        }
         bool accepted = false;
         EachWindow([&](auto& target) { accepted = target.ShowNotification(notice) || accepted; });
         return accepted;
@@ -892,7 +969,7 @@ struct DynamicIslandSession::Impl {
         const auto& p=notificationPreferences.Snapshot();
         const bool batteryAlerts=p.batteryLowEnabled||p.batteryFullEnabled||p.batteryConnectEnabled;
         SyncNotificationWake(enabled&&(p.messagesQQ||p.messagesWeChat||p.messagesSystem||batteryAlerts||(p.offWorkEnabled&&p.offWorkStyle=="squidward")));
-        notificationReceiver.Configure({enabled,p.messagesQQ,p.messagesWeChat,p.messagePreview,p.messageCooldownSeconds,p.messagesSystem});
+        notificationReceiver.Configure({enabled,p.messagesQQ,p.messagesWeChat,p.messagePreview,p.messageCooldownSeconds,p.messagesSystem,p.messagesWeChatUia});
         if(options.onBatteryAlertsChanged)options.onBatteryAlertsChanged(CurrentBatteryAlertOptions());
         if(clear||!enabled)ClearNotifications();
         if(!enabled){auto configured=p;configured.waterEnabled=configured.standEnabled=configured.sleepEnabled=configured.offWorkEnabled=false;
@@ -901,6 +978,25 @@ struct DynamicIslandSession::Impl {
         NotifyNotificationRuntime();
     }
     void QueueNotification(IslandNotification notice,std::uint64_t lifetimeMs=120000){
+        if (const auto decision = DoNotDisturbFor(HistoryKind(notice)); decision.silenced) {
+            // Silenced notices never pop, but still land in message history.
+            if (auto record = RecordWhenShown(HistoryKind(notice), notice.title, notice.body, {},
+                    notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap))
+                record();
+            diag::Log("island-notifications", std::string("dnd-silenced type=") + notice.icon +
+                (decision.manual ? " reason=manual" : " reason=schedule"));
+            return;
+        }
+        // Record message notices on arrival, not on display: coalescing
+        // and queue expiry would otherwise drop all but the last of a
+        // burst before it ever reached the history page.
+        const auto kind = HistoryKind(notice);
+        if (kind == "system" || kind == "qq" || kind == "wechat" || kind == "battery") {
+            if (auto record = RecordWhenShown(kind, notice.title, notice.body, {},
+                    notice.historyApp, notice.historyAppId, notice.icon, notice.iconBitmap))
+                record();
+            notice.shown = [recorded = true] { (void)recorded; };
+        }
         pendingNotifications.erase(std::remove_if(pendingNotifications.begin(),pendingNotifications.end(),[&](const auto& entry){
             return entry.notice.id==notice.id||(!notice.coalesceKey.empty()&&entry.notice.coalesceKey==notice.coalesceKey);
         }),pendingNotifications.end());
@@ -942,15 +1038,19 @@ struct DynamicIslandSession::Impl {
                 if(!p.messagesSystem)continue;
                 diag::Log("island-notifications","received source=system");
                 const auto appId=message.appId;
+                const auto appName=message.appName;
                 const auto systemId=message.systemId;
                 // Coalesce per app so a burst refreshes one capsule.
-                const std::string coalesce="sys-"+std::to_string(std::hash<std::wstring>{}(appId)%100000000ULL);
+                const bool wechatToast=appId.find(L"wechat")!=std::wstring::npos||appId.find(L"weixin")!=std::wstring::npos||appId.find(L"WeChat")!=std::wstring::npos||appId.find(L"Weixin")!=std::wstring::npos;
+                const std::string coalesce=wechatToast?"wechat":"sys-"+std::to_string(std::hash<std::wstring>{}(appId)%100000000ULL);
                 IslandNotification notice{std::move(message.id),std::move(message.title),std::move(message.body),
                     [this,appId,systemId]{
                         notificationReceiver.DismissSystemNotification(systemId);
                         notificationReceiver.OpenSystemApp(appId);
-                    },"lume",coalesce};
+                    },wechatToast?"wechat":"lume",coalesce};
                 notice.iconBitmap=DecodeMediaArtwork(message.iconDataUrl);
+                notice.historyApp=appName;
+                notice.historyAppId=appId;
                 notice.dismiss=[this,systemId]{notificationReceiver.DismissSystemNotification(systemId);};
                 QueueNotification(std::move(notice));
                 continue;
@@ -1571,6 +1671,13 @@ void DynamicIslandSession::Shutdown(){impl_->Shutdown();}
 bool DynamicIslandSession::ShowNotice(const std::string& id,const std::wstring& title,const std::wstring& time){
     if(impl_->stopped||!impl_->prefs.enabled||impl_->doNotDisturb)return false;
     const auto record=impl_->RecordWhenShown("todo",title,time,id);
+    if(impl_->DoNotDisturbFor("todo").silenced){
+        // Consumed into history; returning false would fall back to a popup
+        // window and defeat the quiet period.
+        if(record)record();
+        diag::Log("island-notifications","dnd-silenced type=todo");
+        return true;
+    }
     bool shown=false;
     impl_->EachWindow([&](auto& target){shown=target.ShowNotice(id,title,time,record)||shown;});
     return shown;

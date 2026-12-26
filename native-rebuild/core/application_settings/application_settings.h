@@ -18,6 +18,7 @@ inline constexpr char ManifestUrl[] = "https://api.github.com/repos/YiRune/HaloD
 inline constexpr char DefaultLaunchpadHotkey[] = "Alt+Space";
 inline constexpr char DefaultClipboardHotkey[] = "Ctrl+Shift+V";
 inline constexpr char DefaultScreenshotHotkey[] = "Alt+A";
+inline constexpr char DefaultGlobalSearchHotkey[] = "Alt+Space";
 
 inline bool IsValidHotkeyString(std::string_view value) noexcept {
     if (value.empty()) return true;
@@ -91,6 +92,11 @@ struct Preferences {
     bool updateReminders = true;
     PerformanceSettings performanceSettings;
     std::string launchpadHotkey = DefaultLaunchpadHotkey;
+    // Global quick search (apps/files/folders). On by default; while it is on
+    // and its hotkey equals the launchpad hotkey, search owns the combination
+    // and the launchpad hotkey is suppressed (see desktop_application.cpp).
+    bool globalSearchEnabled = true;
+    std::string globalSearchHotkey = DefaultGlobalSearchHotkey;
     std::string clipboardHotkey = DefaultClipboardHotkey;
     std::string screenshotHotkey = DefaultScreenshotHotkey;
 };
@@ -225,6 +231,8 @@ public:
     bool SetLaunchpadHotkey(const std::string& hotkey);
     bool SetClipboardHotkey(const std::string& hotkey);
     bool SetScreenshotHotkey(const std::string& hotkey);
+    bool SetGlobalSearchEnabled(bool enabled);
+    bool SetGlobalSearchHotkey(const std::string& hotkey);
     bool BeginCheck();
     void FinishCheck(const ManifestResult& result);
     void UnsupportedUpdate();

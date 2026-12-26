@@ -10,6 +10,7 @@ const selects={
   'deviceBattery-pollInterval':['deviceBattery','pollInterval'],
   'pomodoro-material':['pomodoro','material'],'pomodoro-style':['pomodoro','style'],
   'countdown-material':['countdown','material'],'countdown-style':['countdown','style'],
+  'courseSchedule-material':['courseSchedule','material'],
   'countdown-preset':['countdown','preset'],'countdown-mode':['countdown','mode'],
   'moments-material':['moments','material'],'moments-style':['moments','style'],'spectrum-style':['spectrum','style'],
   'todayTodo-material':['todayTodo','material'],'almanac-material':['almanac','material'],
@@ -25,13 +26,17 @@ const dockRanges={
   'dock-bottom-offset':'bottomOffset','dock-icon-spacing':'iconSpacing',
 };
 import {countdownDays} from './countdown.js';
+import {courseWeekdays,courseParities,minuteToTime,timeToMinute,dateDays,validCourse,
+  exportScheduleJson,parseScheduleJson,newCourseId} from './course-schedule.js';
+import {syncSettingsSelect} from './settings-frame.js';
 const toggles={
   toggle:['clock','enabled','enabled'],
-  ...Object.fromEntries(['calendar','performance','deviceBattery','spectrum','todayTodo','almanac','weather','pomodoro','countdown','moments',
+  ...Object.fromEntries(['calendar','performance','deviceBattery','spectrum','todayTodo','almanac','weather','pomodoro','countdown','courseSchedule','moments',
     'organizer','icons','taskbar','minimize','radial','dock'].map(scope=>[`${scope}-toggle`,[scope,'enabled','enabled']])),
   ...Object.fromEntries(['includeSystemBattery','showSleeping','showDisconnected','brandColors','autoDetectUnknown','pauseOnFullscreen','pauseOnMaximized'].map(key=>[`deviceBattery-${key}`,['deviceBattery',key,key]])),
   'pomodoro-autoStart':['pomodoro','autoStart','autoStart'],'pomodoro-sound':['pomodoro','sound','sound'],
   'countdown-yearly':['countdown','yearly','yearly'],
+  'courseSchedule-remind':['courseSchedule','remind','remindEnabled'],
   'moments-shuffle':['moments','shuffle','shuffle'],
   'dock-reflection':['dock','reflection','reflection'],'dock-show-running':['dock','showRunning','showRunning'],
   ...Object.fromEntries(['animation','animateRestore','animateLaunch','animateClose'].map(key=>['dock-'+key,['dock',key,key]])),
@@ -52,16 +57,55 @@ const toggles={
   'taskbar-transparent':['taskbar','transparent','transparentTaskbar'],'taskbar-autoHide':['taskbar','autoHide','autoHideTaskbar'],
   ...Object.fromEntries(['restore','launch','multiMonitor','unhideTaskbar'].map(key=>[`minimize-${key}`,['minimize',key,key]])),
 };
-const resets=new Map(['calendar','performance','deviceBattery','spectrum','todayTodo','almanac','weather',
+const resets=new Map(['calendar','performance','deviceBattery','spectrum','todayTodo','almanac','weather','courseSchedule',
   'organizer','icons','taskbar','minimize','radial','dock'].map(scope=>[`${scope}-reset`,scope]));
 
 // Component intent only. The caller owns navigation, lifecycle and the request
 // busy guard; the bridge remains authoritative for wire validation and ranges.
 // resetGlass(scope): a page's restore-defaults also restores that component's
 // liquid glass settings, which are kept apart from its other preferences.
+// The course form's two selects are local until 保存课程 sends the course.
+function courseFormSelect(id,value){
+  const trigger=document.querySelector(`#${id}`);
+  if(!trigger)return;
+  trigger.dataset.value=value;
+  syncSettingsSelect(document,id,value,id==='course-weekday'?courseWeekdays():courseParities(),false);
+}
+function fillCourseForm(course){
+  const set=(id,value)=>{const input=document.querySelector(`#${id}`);if(input)input.value=value;};
+  set('course-id',course?.id||'');
+  set('course-name',course?.name||'');
+  set('course-start',minuteToTime(course?.startMinute??480));
+  set('course-end',minuteToTime(course?.endMinute??570));
+  set('course-period',course?.period||'');
+  set('course-room',course?.room||'');
+  set('course-teacher',course?.teacher||'');
+  set('course-week-start',String(course?.weekStart??1));
+  set('course-week-end',String(course?.weekEnd??16));
+  courseFormSelect('course-weekday',String(course?.weekday??1));
+  courseFormSelect('course-parity',course?.parity||'every');
+  const title=document.querySelector('[data-course-form-title]');
+  if(title)title.textContent=course?t('编辑课程','Edit course'):t('添加课程','Add a course');
+}
+function readCourseForm(){
+  const value=id=>document.querySelector(`#${id}`)?.value?.trim()??'';
+  const course={
+    id:value('course-id')||newCourseId(),
+    name:value('course-name'),
+    weekday:Number(document.querySelector('#course-weekday')?.dataset.value||'1'),
+    startMinute:timeToMinute(value('course-start')),
+    endMinute:timeToMinute(value('course-end')),
+    period:value('course-period'),room:value('course-room'),teacher:value('course-teacher'),
+    weekStart:Number(value('course-week-start')),weekEnd:Number(value('course-week-end')),
+    parity:document.querySelector('#course-parity')?.dataset.value||'every',
+  };
+  return validCourse(course)?course:null;
+}
+
 export function createComponentSettingsCommands({getState,request,send,showNotice,resetGlass}) {
   return {
     select(id,value) {
+      if(id==='course-weekday'||id==='course-parity'){courseFormSelect(id,value);return true;}
       if(Object.hasOwn(selects,id)){request(...selects[id],value);return true;}
       if(Object.hasOwn(dockRanges,id)){request('dock',dockRanges[id],Number(value));return true;}
       if(id==='dynamicIsland-layer') {
@@ -85,6 +129,34 @@ export function createComponentSettingsCommands({getState,request,send,showNotic
       // 时光: the system's file chooser opens over this window; cancelling it changes nothing.
       if(action==='moments-add'){send('moments','add');return true;}
       if(action==='moments-clear'){request('moments','clear');return true;}
+      if(action==='courseSchedule-new'){fillCourseForm(null);return true;}
+      if(action==='courseSchedule-save'){
+        const course=readCourseForm();
+        if(!course)showNotice(t('课程内容不完整：请填课程名，结束时间要晚于开始时间，周次在 1-30 内。',
+          'The course is incomplete: a name is required, end must be after start, weeks within 1-30.'));
+        else request('courseSchedule','upsert',JSON.stringify(course));
+        return true;
+      }
+      const courseEdit=/^courseSchedule-edit-(\d+)$/.exec(typeof action==='string'?action:'');
+      if(courseEdit){fillCourseForm(state.courseSchedule.courses[Number(courseEdit[1])]||null);return true;}
+      const courseRemove=/^courseSchedule-remove-(\d+)$/.exec(typeof action==='string'?action:'');
+      if(courseRemove){request('courseSchedule','remove',Number(courseRemove[1])+1);return true;}
+      if(action==='courseSchedule-clear'){request('courseSchedule','clear');return true;}
+      if(action==='courseSchedule-export'){
+        const area=document.querySelector('#course-json');
+        if(area){area.value=exportScheduleJson(state.courseSchedule);area.focus();area.select();
+          navigator.clipboard?.writeText(area.value).catch(()=>{});
+          showNotice(t('课程表 JSON 已生成并复制，可粘贴保存为 .json 文件。',
+            'Course schedule JSON generated and copied; paste it into a .json file to keep.'));}
+        return true;
+      }
+      if(action==='courseSchedule-import'){
+        const text=document.querySelector('#course-json')?.value||'';
+        if(!parseScheduleJson(text))showNotice(t('导入失败：JSON 格式或课程内容不合要求，未做任何更改。',
+          'Import failed: the JSON or a course in it is invalid. Nothing was changed.'));
+        else request('courseSchedule','import',text);
+        return true;
+      }
       const removed=/^moments-remove-(\d+)$/.exec(typeof action==='string'?action:'');
       if(removed){request('moments','remove',Number(removed[1]));return true;}
       // The tomato timer's buttons: they act on the timer and save nothing.
@@ -143,6 +215,30 @@ export function createComponentSettingsCommands({getState,request,send,showNotic
         return true;
       }
       if(target.matches('[data-setting-slider],[data-setting-number]'))return true;
+      if(target.matches('[data-course-semester-start]')){
+        if(!target.value)request('courseSchedule','semesterStart',0);
+        else{const days=dateDays(target.value);
+          if(days!==null)request('courseSchedule','semesterStart',days);}
+        return true;
+      }
+      if(target.matches('[data-course-remind-minutes]')){
+        const minutes=target.valueAsNumber;
+        if(Number.isInteger(minutes)&&minutes>=1&&minutes<=120)
+          request('courseSchedule','remindMinutes',minutes);
+        else{target.value=String(getState().courseSchedule.remindMinutes);
+          showNotice(t('提前分钟需要填写 1 到 120 的整数','Minutes before must be an integer between 1 and 120.'));}
+        return true;
+      }
+      if(target.matches('[data-course-import-file]')){
+        const file=target.files?.[0];
+        if(file)file.text().then(text=>{
+          if(!parseScheduleJson(text))showNotice(t('导入失败：文件里的 JSON 或课程内容不合要求，未做任何更改。',
+            'Import failed: the JSON or a course in it is invalid. Nothing was changed.'));
+          else request('courseSchedule','import',text);
+        }).catch(()=>showNotice(t('导入失败：读不到这个文件。','Import failed: the file could not be read.')));
+        target.value='';
+        return true;
+      }
       if(target.matches('[data-countdown-date]')){
         const days=countdownDays(target.value);
         if(days!==null)request('countdown','date',days);

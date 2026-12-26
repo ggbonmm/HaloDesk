@@ -16,13 +16,18 @@ constexpr std::array Flags{
     Flag{"weatherSevere", &Preferences::weatherSevere},
     Flag{"weatherRain", &Preferences::weatherRain}, Flag{"weatherTemperatureDrop", &Preferences::weatherTemperatureDrop},
     Flag{"messagesQQ", &Preferences::messagesQQ},
-    Flag{"messagesWeChat", &Preferences::messagesWeChat}, Flag{"messagesSystem", &Preferences::messagesSystem},
+    Flag{"messagesWeChat", &Preferences::messagesWeChat}, Flag{"messagesWeChatUia", &Preferences::messagesWeChatUia},
+    Flag{"messagesSystem", &Preferences::messagesSystem},
     Flag{"messagePreview", &Preferences::messagePreview},
     Flag{"updateEnabled", &Preferences::updateEnabled},
     Flag{"batteryLowEnabled", &Preferences::batteryLowEnabled},
     Flag{"batteryTieredAlerts", &Preferences::batteryTieredAlerts},
     Flag{"batteryFullEnabled", &Preferences::batteryFullEnabled},
-    Flag{"batteryConnectEnabled", &Preferences::batteryConnectEnabled}};
+    Flag{"batteryConnectEnabled", &Preferences::batteryConnectEnabled},
+    Flag{"dndManual", &Preferences::dndManual},
+    Flag{"dndScheduleEnabled", &Preferences::dndScheduleEnabled},
+    Flag{"dndAllowQQ", &Preferences::dndAllowQQ},
+    Flag{"dndAllowWeChat", &Preferences::dndAllowWeChat}};
 struct Number { const char* key; int Preferences::* member; int minimum, maximum; };
 constexpr std::array Numbers{
     Number{"waterIntervalMinutes", &Preferences::waterIntervalMinutes, 15, 240},
@@ -45,6 +50,21 @@ Json Encode(const Preferences& value) {
     result["sleepTime"] = value.sleepTime;
     result["offWorkTime"] = value.offWorkTime;
     result["offWorkStyle"] = value.offWorkStyle;
+    auto schedules = Json::array();
+    for (const auto& schedule : value.dndSchedules) {
+        const auto clock = [](int minute) {
+            char text[6]{};
+            text[0] = static_cast<char>('0' + minute / 600);
+            text[1] = static_cast<char>('0' + minute / 60 % 10);
+            text[2] = ':';
+            text[3] = static_cast<char>('0' + minute % 60 / 10);
+            text[4] = static_cast<char>('0' + minute % 10);
+            return std::string(text, 5);
+        };
+        schedules.push_back({{"enabled", schedule.enabled}, {"start", clock(schedule.startMinute)},
+                             {"end", clock(schedule.endMinute)}, {"days", schedule.daysMask}});
+    }
+    result["dndSchedules"] = std::move(schedules);
     return result;
 }
 bool Set(Preferences& next, const std::string& key, const Json& value) {
@@ -55,6 +75,24 @@ bool Set(Preferences& next, const std::string& key, const Json& value) {
     for (const auto& field : Numbers) if (key == field.key) {
         if (!value.is_number_integer() || value < field.minimum || value > field.maximum) return false;
         next.*field.member = value.get<int>(); return true;
+    }
+    if (key == "dndSchedules") {
+        if (!value.is_array() || value.size() > dynamic_island::kMaxDndSchedules) return false;
+        std::vector<dynamic_island::DndSchedule> schedules;
+        for (const auto& entry : value) {
+            if (!entry.is_object() || entry.size() != 4 || !entry.contains("enabled") ||
+                !entry.contains("start") || !entry.contains("end") || !entry.contains("days") ||
+                !entry["enabled"].is_boolean() || !entry["start"].is_string() ||
+                !entry["end"].is_string() || !entry["days"].is_number_unsigned()) return false;
+            const auto start = dynamic_island::ParseDndMinuteOfDay(entry["start"].get<std::string>());
+            const auto end = dynamic_island::ParseDndMinuteOfDay(entry["end"].get<std::string>());
+            if (!start || !end) return false;
+            dynamic_island::DndSchedule schedule{entry["enabled"].get<bool>(), *start, *end,
+                                                 entry["days"].get<unsigned>()};
+            if (!dynamic_island::ValidDndSchedule(schedule)) return false;
+            schedules.push_back(schedule);
+        }
+        next.dndSchedules = std::move(schedules); return true;
     }
     if (key == "offWorkStyle") {
         if (!value.is_string() || (value != "default" && value != "squidward")) return false;
@@ -68,10 +106,11 @@ bool Set(Preferences& next, const std::string& key, const Json& value) {
 bool DecodeCurrent(const Json& json, Preferences& result) {
     if (!json.is_object()) return false;
     const auto isOptionalField = [](std::string_view key) {
-        return key == "updateEnabled" || key == "messageCooldownSeconds" || key == "messagesSystem" ||
+        return key == "updateEnabled" || key == "messageCooldownSeconds" || key == "messagesSystem" || key == "messagesWeChatUia" ||
                key == "batteryLowEnabled" || key == "batteryLowThreshold" ||
                key == "batteryTieredAlerts" || key == "batteryFullEnabled" ||
-               key == "batteryConnectEnabled";
+               key == "batteryConnectEnabled" || key == "dndManual" ||
+               key == "dndScheduleEnabled" || key == "dndAllowQQ" || key == "dndAllowWeChat";
     };
     for (const auto& field : Flags)
         if (!json.contains(field.key) && !isOptionalField(field.key)) return false;
@@ -132,10 +171,16 @@ void IslandNotificationPreferences::Load() {
     // never opt the user into receiving notifications.
     preferences_ = Preferences{};
     preferences_.messagesSystem = false;
+    preferences_.messagesWeChatUia = false;
     preferences_.updateEnabled = false;
     preferences_.batteryLowEnabled = false;
     preferences_.batteryFullEnabled = false;
     preferences_.batteryConnectEnabled = false;
+    preferences_.dndManual = false;
+    preferences_.dndScheduleEnabled = false;
+    preferences_.dndAllowQQ = false;
+    preferences_.dndAllowWeChat = false;
+    preferences_.dndSchedules.clear();
     loaded_ = "failed"; error_ = "load";
 }
 bool IslandNotificationPreferences::Commit(const Preferences& next) {

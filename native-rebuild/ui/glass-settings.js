@@ -189,6 +189,14 @@ export function mountGlassSettings(root,{send,isLiquid=()=>true,isFrosted=()=>fa
   root.addEventListener('input',input);root.addEventListener('change',change);root.addEventListener('click',click);
   root.addEventListener('keydown',key);
   return {
+    // One-click style presets: set several values at once through the
+    // same channel as the sliders, so manual tuning afterwards wins.
+    applyPreset(component,values) {
+      if(!glassComponents.includes(component)||!values) return false;
+      for(const [key,value] of Object.entries(values)) post(component,key,value,true);
+      sync();
+      return true;
+    },
     receive(message) {
       asked=true;store.saved=message.saved;
       for(const component of glassComponents) {

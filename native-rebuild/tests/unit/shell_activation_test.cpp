@@ -18,7 +18,13 @@ int main() {
         "tray exit command");
     Check(MapTrayCommand(3).value_or(TrayAction::Open) == TrayAction::ExportDiagnostics,
         "tray export diagnostics command");
-    Check(!MapTrayCommand(4).has_value(), "unknown tray commands are ignored");
+    Check(MapTrayCommand(4).value_or(TrayAction::Exit) == TrayAction::Screenshot,
+        "tray screenshot command");
+    Check(MapTrayCommand(5).value_or(TrayAction::Exit) == TrayAction::ScreenshotOcr,
+        "tray screenshot OCR command");
+    Check(MapTrayCommand(6).value_or(TrayAction::Exit) == TrayAction::ToggleScreenshot,
+        "tray screenshot toggle command");
+    Check(!MapTrayCommand(7).has_value(), "unknown tray commands are ignored");
     Check(ParseShellLaunch({}).kind == ShellLaunchKind::Interactive, "empty launch opens manager");
     Check(ParseShellLaunch({L"--tray-only"}).kind == ShellLaunchKind::TrayOnly, "native startup remains hidden");
     Check(ParseShellLaunch({L"-tray-only"}).kind == ShellLaunchKind::TrayOnly, "legacy startup spelling");

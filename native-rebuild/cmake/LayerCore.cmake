@@ -61,6 +61,8 @@ add_library(lume-core STATIC
   core/music/music_model.cpp
   core/music/music_lyrics.cpp
   core/music/music_online_lyrics.cpp
+  core/global_search/global_search.cpp
+  core/course_schedule/course_schedule_codec.cpp
   core/ui/music_page_protocol.cpp
 )
 target_include_directories(lume-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

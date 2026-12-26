@@ -12,15 +12,19 @@
 #include "platform/windows/device_battery/wireless_battery_service.h"
 #include "apps/shell/pomodoro_session.h"
 #include "apps/shell/countdown_session.h"
+#include "apps/shell/course_schedule_session.h"
 #include "apps/shell/moments_session.h"
 #include "apps/shell/balanced_game_policy.h"
 #include "apps/shell/spectrum_session.h"
 #include "apps/shell/resource_snapshot.h"
 #include "apps/shell/almanac_session.h"
 #include "apps/shell/today_todo_session.h"
+#include "apps/shell/screenshot_session.h"
 #include "apps/shell/weather_session.h"
 #include "platform/windows/weather/weather_view.h"
 #include "apps/shell/organizer_session.h"
+#include "apps/shell/file_shelf_session.h"
+#include "apps/shell/window_snap_session.h"
 #include "apps/shell/desktop_icons_session.h"
 #include "apps/shell/taskbar_session.h"
 #include "core/settings/json_settings_codec.h"
@@ -43,6 +47,8 @@
 #include "platform/windows/webview_page_window.h"
 #include "platform/windows/reminder/local_reminder_runtime.h"
 #include "platform/windows/shell_activation.h"
+#include "platform/windows/global_search/global_search_window.h"
+#include "core/global_search/global_search.h"
 #include "platform/windows/widget_ui/desktop_level.h"
 #include "platform/windows/widget_ui/display_layout_memory.h"
 #include "platform/windows/widget_ui/LumeWidgetPositionEditor.h"
@@ -450,6 +456,9 @@ struct DesktopApplication::State {
                     OpenCountdownWidgetEditor(owner,current,std::move(save));});
                 return session;},
             [](const CountdownSession& session){return session.Snapshot().enabled;}),
+        courseSchedule(instance,this->options.courseSchedulePreferencesPath,
+            Notifier(ManagerPage::CourseSchedule),
+            [this]{Open(ManagerPage::CourseSchedule);}),
         moments(this->options.momentsPreferencesPath,ui::PageCommand::MomentsInstanceFirst,ui::PageCommand::MomentsEnable,
             Notifier(ManagerPage::Moments),
             [this,instance](std::string path,MomentsSession::Notify notify){
@@ -499,6 +508,7 @@ struct DesktopApplication::State {
                 if(!value.nowPlaying)value.nowPlaying=[this]{return NowPlayingCover();};return value;}(),
             Notifier(ManagerPage::Dock),
             [this]{Open(ManagerPage::Home);},[this]{Open(ManagerPage::Dock);},[this]{return window.IsShown();}),
+        globalSearch(instance),
         systemMedia(),
         dynamicIsland(instance, IslandOptions()),
         desktopIcons(instance,this->options.desktopIconsPreferencesPath,
@@ -540,7 +550,9 @@ struct DesktopApplication::State {
                 this->options.verification ? this->options.verificationReminderAllowed : std::function<bool()>{},
                 // With the dynamic island on, reminders appear in it instead of the popup.
                 [this](const ReminderNotice& notice){return !exiting&&dynamicIsland.ShowNotice(notice.taskId,notice.title,notice.time);},
-                [this](const ReminderNotice& notice){if(!exiting)dynamicIsland.RecordTodoReminder(notice.title,notice.time,notice.taskId);}}) {
+                [this](const ReminderNotice& notice){if(!exiting)dynamicIsland.RecordTodoReminder(notice.title,notice.time,notice.taskId);}}),
+        screenshot(instance,this->options.screenshotPreferencesPath,this->options.verification),
+        windowSnap(instance,this->options.windowSnapPreferencesPath,this->options.verification) {
         todos->SetChanged([this]{
             if(exiting)return;
             islandTodos.Changed();
@@ -571,6 +583,8 @@ struct DesktopApplication::State {
                 if(const auto reply=applicationSettings.HandlePage(*command,window.Handle()))Post(*reply);
             } else if(const auto rename=ui::ParseOrganizerRenamePageJson(message)) {
                 if(const auto reply=organizer.RenameFromPage(*rename)){Post(*reply);Wake();}
+            } else if(const auto course=ui::ParseCourseSchedulePageJson(message)) {
+                if(const auto reply=courseSchedule.HandlePayload(course->importSchedule,course->json)){Post(*reply);Wake();}
             }
             else if(const auto notificationReply=dynamicIsland.HandleNotifications(message)){
                 Post(*notificationReply);
@@ -622,6 +636,16 @@ struct DesktopApplication::State {
         deviceBattery.SetMaterialSelectionHandler(selectMaterial);
         pomodoro.SetMaterialSelectionHandler(selectMaterial);
         countdown.SetMaterialSelectionHandler(selectMaterial);
+        courseSchedule.SetGlassScope(lume::platform::windows::glass_scope::CourseSchedule);
+        courseSchedule.SetMaterialSelectionHandler(selectMaterial);
+        courseSchedule.SetReminderHandler([this](const course_schedule::Course& course,int minutesUntil){
+            if(exiting)return;
+            wchar_t clock[16]{};swprintf_s(clock,L"%02d:%02d",course.startMinute/60,course.startMinute%60);
+            std::wstring detail=std::wstring(clock)+L" 上课";
+            if(!course.room.empty())detail+=L" · "+Wide(course.room);
+            dynamicIsland.ShowNotice("course-schedule-"+course.id,
+                Wide(course.name)+L" · 还有 "+std::to_wstring(minutesUntil)+L" 分钟",detail);
+        });
         countdown.SetOwner([this]{return window.Handle();});
         moments.SetMaterialSelectionHandler(selectMaterial);
         moments.SetOwner([this]{return window.Handle();});
@@ -700,16 +724,49 @@ struct DesktopApplication::State {
         self->lastHeapCompactTick=now;
         HeapCompact(GetProcessHeap(), 0);
     }
-    std::string appliedLaunchpadHotkey;
+    std::string appliedLaunchpadHotkey="\x01unset";
+    bool appliedGlobalSearchEnabled=false;
+    std::string appliedGlobalSearchHotkey;
     std::mutex pendingPerfMutex;
     application_settings::Preferences::PerformanceSettings pendingPerfSettings;
     std::atomic<bool> pendingPerfDirty{false};
     void ApplyApplicationPreferences(const application_settings::Preferences& prefs) {
         SetGamePreferences(prefs);
-        if (prefs.launchpadHotkey != appliedLaunchpadHotkey) {
-            appliedLaunchpadHotkey = prefs.launchpadHotkey;
-            dock.SetLaunchpadHotkey(prefs.launchpadHotkey);
-        }
+        // Global search and the launchpad both default to Alt+Space. While
+        // search is on and the combinations match, search owns the hotkey and
+        // the launchpad registration is suppressed; changing either hotkey or
+        // turning search off restores the launchpad. Order matters: release
+        // the old owner before the new one registers.
+        const bool searchOwnsHotkey=prefs.globalSearchEnabled&&
+            global_search::SameHotkey(prefs.globalSearchHotkey,prefs.launchpadHotkey);
+        const std::string dockHotkey=searchOwnsHotkey?std::string{}:prefs.launchpadHotkey;
+        const bool searchChanged=prefs.globalSearchEnabled!=appliedGlobalSearchEnabled||
+            prefs.globalSearchHotkey!=appliedGlobalSearchHotkey;
+        const auto applySearch=[this,&prefs]{
+            appliedGlobalSearchEnabled=prefs.globalSearchEnabled;
+            appliedGlobalSearchHotkey=prefs.globalSearchHotkey;
+            // Verification runs must not register a global hotkey or scan the
+            // real user folders; the dock hotkey path guards itself the same way.
+            if(options.verification)return;
+            std::string cachePath;
+            if(!options.applicationSettings.dataDirectory.empty())
+                cachePath=options.applicationSettings.dataDirectory+"/global-search-index.tsv";
+            else if(!options.applicationSettings.preferencesPath.empty())
+                cachePath=(std::filesystem::u8path(options.applicationSettings.preferencesPath)
+                    .parent_path()/L"global-search-index.tsv").u8string();
+            globalSearch.Configure(prefs.globalSearchEnabled,prefs.globalSearchHotkey,
+                std::move(cachePath),prefs.language=="en");
+        };
+        const auto applyDock=[this,&dockHotkey]{
+            if(dockHotkey!=appliedLaunchpadHotkey){
+                appliedLaunchpadHotkey=dockHotkey;
+                dock.SetLaunchpadHotkey(dockHotkey);
+            }
+        };
+        if(searchOwnsHotkey){applyDock();if(searchChanged)applySearch();}
+        else{if(searchChanged)applySearch();applyDock();}
+        // Language-only changes still reach the search box placeholder.
+        if(!searchChanged&&prefs.globalSearchEnabled)applySearch();
     }
     void SyncExternalMusicTimer(){
         if(options.verification||exiting||!ran)return;
@@ -843,20 +900,34 @@ struct DesktopApplication::State {
         lifecycle.Add({"spectrum",260,start(spectrum),stop(spectrum),[this]{return spectrum.Handle()!=nullptr;}});
         lifecycle.Add({"pomodoro",262,start(pomodoro),stop(pomodoro),[this]{return pomodoro.Handle()!=nullptr;}});
         lifecycle.Add({"countdown",264,start(countdown),stop(countdown),[this]{return countdown.Handle()!=nullptr;}});
+        lifecycle.Add({"course-schedule",265,start(courseSchedule),stop(courseSchedule),[this]{return courseSchedule.Handle()!=nullptr;}});
         lifecycle.Add({"moments",266,start(moments),stop(moments),[this]{return moments.Handle()!=nullptr;}});
         lifecycle.Add({"almanac",240,start(almanac),stop(almanac),[this]{return almanac.Handle()!=nullptr;}});
         lifecycle.Add({"today-todo",230,start(todayTodo),stop(todayTodo),[this]{return todayTodo.Handle()!=nullptr;}});
         lifecycle.Add({"weather",220,start(weather),stop(weather),[this]{return weather.Handle()!=nullptr;}});
         lifecycle.Add({"organizer",210,start(organizer),stop(organizer),[this]{return organizer.Handle()!=nullptr;}});
+        lifecycle.Add({"file-shelf",205,[this]{
+            if(options.fileShelfPreferencesPath.empty())return;
+            fileShelf=std::make_unique<FileShelfSession>(instance,
+                FileShelfSessionOptions{options.fileShelfPreferencesPath});
+            fileShelf->Restore();
+        },[this]{if(fileShelf)fileShelf->Shutdown();fileShelf.reset();return true;},
+            [this]{return fileShelf&&fileShelf->Running();}});
         lifecycle.Add({"desktop-icons",200,start(desktopIcons),stop(desktopIcons),[this]{return desktopIcons.Running()||desktopIcons.HasRecovery();}});
         lifecycle.Add({"taskbar",310,start(taskbar),stop(taskbar),[this]{return taskbar.HasWork()||(taskbar.Preferences().enabled&&taskbar.Preferences().transparentTaskbar);}});
         lifecycle.Add({"dock",40,start(dock),stop(dock),[this]{return dock.Running()||dock.Snapshot().enabled;}});
+        // Configured from ApplyApplicationPreferences; the lifecycle entry only
+        // owns teardown and keeps the shell resident for the global hotkey.
+        lifecycle.Add({"global-search",45,{},[this]{globalSearch.Shutdown();return true;},
+            [this]{return globalSearch.Running();}});
         lifecycle.Add({"island",50,[this]{
             const bool english=applicationSettings.Preferences().language=="en";
             dynamicIsland.SetEnglish(english);TodoSheetWindow::SetEnglish(english);dynamicIsland.Restore();
         },stop(dynamicIsland),[this]{return dynamicIsland.Running();}});
         lifecycle.Add({"music-desktop",70,[this]{if(!options.musicDesktop.path.empty()){musicDesktop.Restore();RestoreMusicDesktopExtras();}},
             [this]{for(auto& extra:musicDesktopExtras)if(extra)extra->Shutdown();musicDesktop.Shutdown();return true;},[this]{return musicDesktop.Running();}});
+        lifecycle.Add({"screenshot",45,[this]{screenshot.Restore();},stop(screenshot),[this]{return screenshot.HasWork();}});
+        lifecycle.Add({"window-snap",46,[this]{windowSnap.Restore();},stop(windowSnap),[this]{return windowSnap.HasWork();}});
         lifecycle.Add({"application-settings",142,start(applicationSettings),stop(applicationSettings),[this]{return applicationSettings.HasWork();}});
         lifecycle.Add({"diagnostic-jobs",10,{},stop(diagnosticJobs),{}});
         lifecycle.Add({"material-permission",20,{},[this]{materialPermission.Cancel();return true;},{}});
@@ -931,7 +1002,7 @@ struct DesktopApplication::State {
         auto modules=nlohmann::json::object();
         for(const auto& snapshot:{clock.State(),calendar.State(),performance.State(),deviceBattery.State(),spectrum.State(),pomodoro.State(),countdown.State(),moments.State(),
             almanac.State(),todayTodo.State(),weather.State(),organizer.State(),dock.State(),desktopIcons.State(),
-            taskbar.State(),applicationSettings.State()}) {
+            courseSchedule.State(),taskbar.State(),applicationSettings.State()}) {
             const auto value=nlohmann::json::parse(Utf8(snapshot),nullptr,false);
             if(value.is_object())modules[value.value("type",std::string("unknown"))]=value;
         }
@@ -1099,7 +1170,7 @@ struct DesktopApplication::State {
             Post(std::wstring(L"{\"version\":1,\"type\":\"navigate\",\"page\":\"applicationSettings\",\"section\":\"")+
                 section+L"\"}");return;
         }
-        const wchar_t* name=page==ManagerPage::TodayTodo?L"todayTodo":page==ManagerPage::Calendar?L"calendar":page==ManagerPage::Performance?L"performance":page==ManagerPage::DeviceBattery?L"deviceBattery":page==ManagerPage::Pomodoro?L"pomodoro":page==ManagerPage::Countdown?L"countdown":page==ManagerPage::Moments?L"moments":page==ManagerPage::Spectrum?L"spectrum":page==ManagerPage::Almanac?L"almanac":page==ManagerPage::Weather?L"weather":page==ManagerPage::Organizer?L"organizer":page==ManagerPage::Icons?L"icons":page==ManagerPage::Taskbar?L"taskbar":page==ManagerPage::Dock?L"dock":L"clock";
+        const wchar_t* name=page==ManagerPage::TodayTodo?L"todayTodo":page==ManagerPage::Calendar?L"calendar":page==ManagerPage::Performance?L"performance":page==ManagerPage::DeviceBattery?L"deviceBattery":page==ManagerPage::Pomodoro?L"pomodoro":page==ManagerPage::Countdown?L"countdown":page==ManagerPage::CourseSchedule?L"courseSchedule":page==ManagerPage::Moments?L"moments":page==ManagerPage::Spectrum?L"spectrum":page==ManagerPage::Almanac?L"almanac":page==ManagerPage::Weather?L"weather":page==ManagerPage::Organizer?L"organizer":page==ManagerPage::Icons?L"icons":page==ManagerPage::Taskbar?L"taskbar":page==ManagerPage::Dock?L"dock":L"clock";
         Post(std::wstring(L"{\"version\":1,\"type\":\"navigate\",\"page\":\"")+name+L"\"}");
     }
     void SetGamePreferences(const application_settings::Preferences& prefs) {
@@ -1154,6 +1225,7 @@ struct DesktopApplication::State {
         Post(spectrum.State());
         Post(pomodoro.State());
         Post(countdown.State());
+        Post(courseSchedule.State());
         Post(moments.State());
         Post(almanac.State());
         Post(todayTodo.State());
@@ -1190,6 +1262,9 @@ struct DesktopApplication::State {
         // The self-check notice (and the hidden legacy diagnostics notice).
         case TrayAction::OpenDiagnostics:openDiagnosticsOnNext=true;Open(ManagerPage::ApplicationSettings);break;
         case TrayAction::ExportDiagnostics:CreateReport({});break;
+        case TrayAction::Screenshot:screenshot.StartCapture(false);break;
+        case TrayAction::ScreenshotOcr:screenshot.StartCapture(true);break;
+        case TrayAction::ToggleScreenshot:screenshot.SetEnabled(!screenshot.Enabled());Wake();break;
         case TrayAction::Open:Open(ManagerPage::Home);break;}
     }
     void Dispatch(ui::PageCommand command,bool permissionChecked=false,HWND source=nullptr){
@@ -1216,6 +1291,7 @@ struct DesktopApplication::State {
         else if(command==ui::PageCommand::PomodoroColor){pomodoro.Selected().EditColor(window.Handle());Post(pomodoro.State());Wake();}
         else if(const auto pomodoroMessage=pomodoro.HandlePage(command,source)){Post(*pomodoroMessage);Wake();}
         else if(const auto countdownMessage=countdown.HandlePage(command,source)){Post(*countdownMessage);Wake();}
+        else if(const auto courseMessage=courseSchedule.HandlePage(command)){Post(*courseMessage);Wake();}
         else if(const auto momentsMessage=moments.HandlePage(command,source)){Post(*momentsMessage);Wake();}
         else if(command==ui::PageCommand::TodayTodoColor){Post(todayTodo.EditColor(window.Handle()));Wake();}
         else if(const auto message=calendar.HandlePage(command,source)){Post(*message);reminders.UpdateAppearance(Appearance());Wake();}
@@ -1313,7 +1389,7 @@ struct DesktopApplication::State {
         // Capture initial state only when the diagnostics feature is enabled.
         if constexpr(diagnostics::FeatureEnabled)for(const auto& snapshot:{clock.State(),calendar.State(),performance.State(),spectrum.State(),
             almanac.State(),todayTodo.State(),weather.State(),organizer.State(),dock.State(),desktopIcons.State(),
-            taskbar.State(),applicationSettings.State()})
+            courseSchedule.State(),taskbar.State(),applicationSettings.State()})
             RecordDiagnosticMessage(Utf8(snapshot));
         reminders.UpdateAppearance(Appearance());remindersStarted=true;reminders.Start();
         // Restack desktop widgets when Explorer replaces the desktop host after
@@ -1321,7 +1397,8 @@ struct DesktopApplication::State {
         ApplicationTray tray;
         const bool trayAvailable=tray.Create(instance,[this](TrayAction action){Tray(action);},
             std::function<void(const std::wstring&)>{},
-            diagnostics::FeatureEnabled?std::function<void()>([this]{ObserveNativeEffects();}):std::function<void()>{});
+            diagnostics::FeatureEnabled?std::function<void()>([this]{ObserveNativeEffects();}):std::function<void()>{},
+            options.verification?std::function<bool()>{}:std::function<bool()>([this]{return screenshot.Enabled();}));
         diagnosticTray=trayAvailable?&tray:nullptr;
         // The tray window lives on this UI thread: it answers the hang probe.
         if(trayAvailable&&!options.verification)lume::platform::windows::diag::StartHangWatch(tray.Window());
@@ -1377,12 +1454,15 @@ struct DesktopApplication::State {
     DeviceBatterySession deviceBattery;
     WidgetInstances<PomodoroSession> pomodoro;
     WidgetInstances<CountdownSession> countdown;
+    CourseScheduleSession courseSchedule;
     WidgetInstances<MomentsSession> moments;
     WidgetInstances<SpectrumSession> spectrum;
     WidgetInstances<AlmanacSession> almanac;
     WidgetInstances<WeatherSession> weather;
     OrganizerSession organizer;
+    std::unique_ptr<FileShelfSession> fileShelf;
     DockSession dock;
+    GlobalSearchWindow globalSearch;
     platform::windows::SystemMediaSession systemMedia;
     platform::windows::NeteaseElogReader neteaseMedia;
     ExternalLyrics externalLyrics;
@@ -1415,6 +1495,8 @@ struct DesktopApplication::State {
     bool islandWeatherConsumer=false,calendarWeatherConsumer=false;
     std::map<std::string,std::string> tracedStates;
     DiagnosticJobSession diagnosticJobs;
+    ScreenshotSession screenshot;
+    WindowSnapSession windowSnap;
     DesktopServiceLifecycle lifecycle;
 };
 DesktopApplication::DesktopApplication(HINSTANCE instance,DesktopApplicationOptions options):state_(std::make_unique<State>(instance,std::move(options))){}
@@ -1478,6 +1560,7 @@ int RunDesktopApplication(HINSTANCE instance){
     options.performancePreferencesPath=lume::platform::windows::GetPerformancePreferencesPath();
     options.pomodoroPreferencesPath=lume::platform::windows::GetPomodoroPreferencesPath();
     options.countdownPreferencesPath=lume::platform::windows::GetCountdownPreferencesPath();
+    options.courseSchedulePreferencesPath=lume::platform::windows::GetCourseSchedulePreferencesPath();
     options.momentsPreferencesPath=lume::platform::windows::GetMomentsPreferencesPath();
     options.spectrumPreferencesPath=lume::platform::windows::GetSpectrumPreferencesPath();
     options.almanacPreferencesPath=lume::platform::windows::GetAlmanacPreferencesPath();
@@ -1487,6 +1570,7 @@ int RunDesktopApplication(HINSTANCE instance){
     options.dock.preferencesPath=lume::platform::windows::GetDockPreferencesPath();
     options.dynamicIslandPreferencesPath=lume::platform::windows::GetDynamicIslandPreferencesPath();
     options.desktopIconsPreferencesPath=lume::platform::windows::GetDesktopIconsPreferencesPath();
+    options.fileShelfPreferencesPath=lume::platform::windows::GetFileShelfPreferencesPath();
     options.taskbarPaths.stateFile=lume::platform::windows::GetTaskbarPreferencesPath();
     if(!options.taskbarPaths.stateFile.empty())
         options.taskbarPaths.cacheRoot=std::filesystem::u8path(options.taskbarPaths.stateFile).parent_path()/L"native-taskbar-runtime";
@@ -1503,6 +1587,8 @@ int RunDesktopApplication(HINSTANCE instance){
         options.deviceBatteryPreferencesPath=(directory/L"device-battery-preferences.json").u8string();
         options.deviceBatterySettingsPath=(directory/L"device-battery-settings.json").u8string();
         options.musicDesktop.path=(directory/L"music-widget.json").u8string();
+        options.screenshotPreferencesPath=(directory/L"screenshot-preferences.json").u8string();
+        options.windowSnapPreferencesPath=(directory/L"window-snap-preferences.json").u8string();
     }
     int result=1;
     {lume::shell::DesktopApplication app(instance,std::move(options));result=app.Run();}

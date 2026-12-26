@@ -18,7 +18,7 @@ import {
   unavailablePage,
 } from "./pages.js";
 import {updateClockPreview} from './clock.js';
-import {mountDockSummonShortcut,syncDockControls} from './dock.js';
+import {mountDockSummonShortcut,syncDockControls,dockStylePlan} from './dock.js';
 import {islandStatus,syncIslandControls,validIslandHoverDelay,previewIslandHoverDelay} from './dynamic-island.js';
 import {createComponentSettingsController} from './component-settings.js';
 import {createComponentSettingsCommands} from './component-settings-commands.js';
@@ -413,7 +413,7 @@ content.addEventListener("click", (event) => {
   } else if (button.dataset.open) {
     const id = button.dataset.open;
     if (id === "music") openMusicDesktopSettings();
-    else if (["widgets", "clock", "calendar", "performance", "deviceBattery", "pomodoro", "countdown", "moments", "spectrum", "almanac", "todayTodo", "weather", "organizer", "icons", "taskbar", "dock", "dynamicIsland"].includes(id)) {
+    else if (["widgets", "clock", "calendar", "performance", "deviceBattery", "pomodoro", "countdown", "courseSchedule", "moments", "spectrum", "almanac", "todayTodo", "weather", "organizer", "icons", "taskbar", "dock", "dynamicIsland"].includes(id)) {
       if (id === "dynamicIsland") tab = "home";
       else if (id === "todayTodo") tab = "todo";
       else if (id === "dock") tab = "dock";
@@ -459,6 +459,15 @@ content.addEventListener("click", (event) => {
   } else if (button.dataset.dockSummonMode) {
     const mode = button.dataset.dockSummonMode;
     if (state.dock.summonEnabled && mode !== state.dock.summonMode) request('dock', 'summonMode', mode);
+  } else if (button.dataset.dockStyle) {
+    const plan = dockStylePlan(state, button.dataset.dockStyle);
+    if (plan) {
+      layoutQueue = [...plan.intents];
+      glass.applyPreset('dock', plan.glass);
+      pumpLayoutQueue();
+      showNotice(t(`已应用 Dock 样式：${plan.style.label}`, `Dock style applied: ${plan.style.label}`));
+      render();
+    }
   } else if (button.dataset.dockMaterial) {
     if (button.dataset.dockMaterial !== state.dock.material) request('dock', 'material', button.dataset.dockMaterial);
   } else if (button.dataset.dockStartAction) {

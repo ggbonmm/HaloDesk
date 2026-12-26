@@ -1,6 +1,6 @@
 import {escapeHTML as h,toggle} from './dom.js';
 import {settingsFrame,settingsGroup,syncSettingsControlBusy,settingsReset,validScreenNames,settingsScreenName,settingsScreenButtons,syncSettingsScreens} from './settings-frame.js';
-import {glassSettingsSection} from './glass-settings.js';
+import {glassSettingsSection,glassSettingsValues} from './glass-settings.js';
 import {t} from './localization.js';
 import {settingsRange,syncSettingsRange} from './settings-range.js';
 
@@ -55,6 +55,67 @@ function shortcutLabel(code) {
 const systemTrayAvailable=true;
 
 const materials=()=>[['liquid-glass',t('液态玻璃','Liquid glass')],['frosted-glass',t('磨砂玻璃','Frosted glass')],['acrylic',t('亚克力材质','Acrylic')],['none',t('无材质','No material')]];
+
+// One-click Dock styles. Each is only a combination of the existing
+// material / size / glass parameters, so every slider below still
+// fine-tunes afterwards. Glass values use the dock scope keys from
+// glass-settings-protocol.js.
+export const dockStyles=()=>[
+  {id:'clear-glass',label:t('通透玻璃','Clear glass'),
+    desc:t('液态玻璃 · 标准图标 · 宽松间距','Liquid glass, standard icons, airy spacing'),
+    dock:{material:'liquid-glass',iconScale:100,iconSpacing:12,reflection:false},
+    glass:{cornerRadius:26,blurRadius:18,tintRed:255,tintGreen:255,tintBlue:255,tintAlpha:0.08,glareFactor:55,darkEdgeFactor:18,shadowFactor:22,shadowExpand:32}},
+  {id:'soft-frost',label:t('柔和磨砂','Soft frost'),
+    desc:t('磨砂玻璃 · 柔和通透','Frosted glass, soft and bright'),
+    dock:{material:'frosted-glass',iconScale:96,iconSpacing:12,reflection:false},
+    glass:{cornerRadius:24,frostTint:55,frostBlur:72,frostBrightness:56}},
+  {id:'dark-acrylic',label:t('深色亚克力','Dark acrylic'),
+    desc:t('深灰亚克力 · 沉稳贴合深色壁纸','Dark acrylic for dark wallpapers'),
+    dock:{material:'acrylic',iconScale:100,iconSpacing:10,reflection:false},
+    glass:{cornerRadius:20,acrylicColor:0x1c2128,acrylicOpacity:72,acrylicBlur:64,acrylicGrain:8}},
+  {id:'minimal',label:t('极简无底','Minimal'),
+    desc:t('无材质 · 只留图标','No backdrop, icons only'),
+    dock:{material:'none',iconScale:92,iconSpacing:8,reflection:false},
+    glass:{cornerRadius:18}},
+  {id:'colorful',label:t('彩色氛围','Colourful'),
+    desc:t('紫调液态玻璃 · 带倒影','Violet liquid glass with reflection'),
+    dock:{material:'liquid-glass',iconScale:104,iconSpacing:14,reflection:true},
+    glass:{cornerRadius:28,blurRadius:24,tintRed:124,tintGreen:92,tintBlue:255,tintAlpha:0.18,glareFactor:70,darkEdgeFactor:14,shadowFactor:26,shadowExpand:36}},
+  {id:'compact',label:t('紧凑小巧','Compact'),
+    desc:t('磨砂 · 小图标密排','Frosted, small dense icons'),
+    dock:{material:'frosted-glass',iconScale:80,iconSpacing:6,reflection:false},
+    glass:{cornerRadius:16,frostTint:48,frostBlur:64,frostBrightness:52}},
+];
+const dockStyleById=id=>dockStyles().find(style=>style.id===id)||null;
+// Whether the live settings already match a style (manual tuning after
+// applying simply un-matches it; nothing is locked).
+export function dockStyleActive(state,id,glassValues) {
+  const style=dockStyleById(id);
+  if(!style||!state?.dock) return false;
+  const dockMatch=Object.entries(style.dock).every(([key,value])=>(state.dock[key]??(key==='iconSpacing'?12:undefined))===value);
+  if(!dockMatch) return false;
+  const values=glassValues??glassSettingsValues('dock');
+  return Object.entries(style.glass).every(([key,value])=>Math.abs((values[key]??NaN)-value)<0.001);
+}
+// Apply plan: Dock-scope intents for the shared queue plus the glass
+// values to post. Null while the Dock state is still loading/saving.
+export function dockStylePlan(state,id) {
+  const style=dockStyleById(id);
+  if(!style||!state?.dock||busy(state)) return null;
+  const intents=Object.entries(style.dock)
+    .filter(([key,value])=>(state.dock[key]??(key==='iconSpacing'?12:undefined))!==value)
+    .map(([key,value])=>({scope:'dock',key,value}));
+  return {style,intents,glass:{...style.glass}};
+}
+function dockStyleCards(state,disabled) {
+  const cards=dockStyles().map(style=>
+    `<button type="button" class="dock-style-option" data-dock-style="${style.id}" aria-pressed="${dockStyleActive(state,style.id)}" ${disabled?'disabled':''}>`+
+    `<span class="dock-style-art dock-style-art--${style.id}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`+
+    `<strong>${style.label}</strong><small>${style.desc}</small></button>`).join('');
+  return settingsGroup(`<div class="dock-style-options">${cards}</div>`+
+    `<p class="dock-style-note">${t('点选即应用整套样式，下面的材质与滑杆仍可手动微调。','Pick a style to apply it; the material and sliders below still fine-tune it.')}</p>`,
+    t('Dock 样式','Dock styles'));
+}
 export const dockAnimationDurationDefault=400;
 export const dockReflectionDefaults={reflectionRatio:50,reflectionTransparency:50};
 export const dockSummonShortcutDefault=2093;
@@ -280,6 +341,7 @@ export function dockPage(state,tab='dock') {
   const [positionLabel,firstOffset,lastOffset]=positionLabels(edge);
   const positionOptions=[['center',t('居中','Center')],['left',firstOffset],['right',lastOffset]];
   const mainBody=
+    dockStyleCards(state,disabled)+
     appearance(`<div class="setting-row">${rangeControl('dock-icon-scale',t('图标大小','Icon size'),state.dock.iconScale,50,120,'%',disabled)}</div>`+
     `<div class="setting-row">${rangeControl('dock-icon-spacing',t('图标间距','Icon spacing'),state.dock.iconSpacing??12,4,24,' px',disabled)}</div>`)+
     settingsGroup(`<div class="setting-row"><label for="dock-edge">${t('Dock栏位置','Dock position')}</label><select id="dock-edge" aria-label="${t('Dock栏位置','Dock position')}" ${disabled?'disabled':''}>${dockEdges().map(([value,label])=>`<option value="${value}" ${edge===value?'selected':''}>${label}</option>`).join('')}</select></div>`+
@@ -305,6 +367,7 @@ export function dockPage(state,tab='dock') {
     `<div class="setting-row"><label>${t('状态栏电池百分比','Status battery')}</label>${toggle(state.dock.showStatusBattery??true,t('状态栏电池百分比','Status battery'),'dock-show-status-battery',disabled)}</div>`+
     `<div class="setting-row"><label>${t('输入法指示','IME indicator')}</label>${toggle(state.dock.showImeIndicator??true,t('输入法指示','IME indicator'),'dock-show-ime-indicator',disabled)}</div>`+
     `<div class="setting-row"><label>${t('时间与通知中心','Clock & notifications')}</label>${toggle(state.dock.showClock??true,t('时间与通知中心','Clock & notifications'),'dock-show-clock',disabled)}</div>`,t('显示','Display'))+
+    settingsGroup(`<p class="dock-contents-note">${t('Dock 里可以放：应用、文件、文件夹（点击展开堆叠预览，Shift+点击直接打开）、收纳组、回收站（拖文件上去删除）。把文件或文件夹直接拖进 Dock 即可固定，拖出即可移除；运行区图标拖过分隔线可固定。右侧依次是系统托盘、网络、音量、电池、输入法与时钟，上面的开关逐个控制显隐，托盘溢出与控制中心已统一为 Dock 的玻璃圆角风格。','The Dock can hold apps, files, folders (click for a stack preview, Shift+click to open), collections and the Recycle Bin (drop files to delete). Drag files or folders in to pin them, drag out to remove; drag running apps across the divider to pin. On the right: system tray, network, volume, battery, IME and clock, each toggled above; the tray overflow and control center now share the Dock glass style.')}</p>`,t('Dock 内容','Dock contents'))+
     settingsGroup(`<div class="setting-row dock-material-row"><span class="setting-row__label" id="dock-material-label">${materialLabel}</span><div class="island-appearance__segments" id="dock-material" role="group" aria-labelledby="dock-material-label">${materials().map(([value,label])=>
       `<button type="button" data-dock-material="${value}" aria-pressed="${state.dock.material===value}" ${disabled?'disabled':''}>${label}</button>`).join('')}</div></div>`,t('材质','Material'))+
     glassSettingsSection('dock')+
@@ -335,6 +398,10 @@ export function syncDockControls(root,state) {
     button.classList.toggle('checked',state.dock.enabled);
     button.setAttribute('aria-checked',String(state.dock.enabled));button.disabled=disabled;
     button.title=t('Dock栏美化','Dock');
+  });
+  root.querySelectorAll('[data-dock-style]').forEach(button=>{
+    button.setAttribute('aria-pressed',String(dockStyleActive(state,button.dataset.dockStyle)));
+    syncSettingsControlBusy(button,disabled);
   });
   root.querySelectorAll('[data-dock-material]').forEach(button=>{
     button.setAttribute('aria-pressed',String(button.dataset.dockMaterial===state.dock.material));

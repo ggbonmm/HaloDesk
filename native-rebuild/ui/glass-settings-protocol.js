@@ -2,7 +2,7 @@
 // in material_api.h; Acrylic defaults follow acrylic_background.h.
 
 // The components with their own set (glass_scope.h); a page exists for some.
-export const glassComponents=['dock','dynamicIsland','calendar','notes','organizer','radial','music','weather','almanac','performance','todayTodo','clock','pomodoro','countdown','moments','deviceBattery'];
+export const glassComponents=['dock','dynamicIsland','calendar','notes','organizer','radial','music','weather','almanac','performance','todayTodo','clock','pomodoro','countdown','moments','deviceBattery','courseSchedule'];
 
 // key: [min, max, step, default]
 export const glassRanges={
@@ -22,7 +22,7 @@ export const glassRanges={
   cornerRadius:[0,48,1,22],
 };
 // The desktop widgets whose corner radius can be set.
-export const cornerComponents=['dock','calendar','weather','almanac','performance','todayTodo','clock','pomodoro','countdown','moments','deviceBattery'];
+export const cornerComponents=['dock','calendar','weather','almanac','performance','todayTodo','clock','pomodoro','countdown','moments','deviceBattery','courseSchedule'];
 export const acrylicKeys=['acrylicColor','acrylicOpacity','acrylicBlur','acrylicGrain'];
 export const glassDefaults=()=>({...Object.fromEntries(Object.entries(glassRanges).map(([key,range])=>[key,range[3]])),blurEdge:true,acrylicColor:0x203942});
 

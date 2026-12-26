@@ -31,11 +31,15 @@ DecodedPreferences DecodePreferences(std::string_view bytes) noexcept {
         const bool hasLaunchpadHotkey = current && json.contains("launchpadHotkey");
         const bool hasClipboardHotkey = current && json.contains("clipboardHotkey");
         const bool hasScreenshotHotkey = current && json.contains("screenshotHotkey");
+        const bool hasGlobalSearchEnabled = current && json.contains("globalSearchEnabled");
+        const bool hasGlobalSearchHotkey = current && json.contains("globalSearchHotkey");
         const auto baseKeys = current ? 3u : 4u;
         if (json.size() != baseKeys + (hasGames ? 1u : 0u) + (hasDirectory ? 1u : 0u) +
                 (hasScale ? 1u : 0u) + (hasTheme ? 1u : 0u) + (hasUpdateReminders ? 1u : 0u) +
                 (hasPerformanceSettings ? 1u : 0u) + (hasLaunchpadHotkey ? 1u : 0u) +
-                (hasClipboardHotkey ? 1u : 0u) + (hasScreenshotHotkey ? 1u : 0u) || !json.at("language").is_string() ||
+                (hasClipboardHotkey ? 1u : 0u) + (hasScreenshotHotkey ? 1u : 0u) +
+                (hasGlobalSearchEnabled ? 1u : 0u) + (hasGlobalSearchHotkey ? 1u : 0u) ||
+            !json.at("language").is_string() ||
             (!current && !json.at("balancedMode").is_boolean()) || !json.at("autostart").is_boolean())
             return {{}, "preferences-invalid"};
         Preferences preferences;
@@ -117,8 +121,13 @@ DecodedPreferences DecodePreferences(std::string_view bytes) noexcept {
         };
         if (!readHotkey("launchpadHotkey", hasLaunchpadHotkey, preferences.launchpadHotkey) ||
             !readHotkey("clipboardHotkey", hasClipboardHotkey, preferences.clipboardHotkey) ||
-            !readHotkey("screenshotHotkey", hasScreenshotHotkey, preferences.screenshotHotkey))
+            !readHotkey("screenshotHotkey", hasScreenshotHotkey, preferences.screenshotHotkey) ||
+            !readHotkey("globalSearchHotkey", hasGlobalSearchHotkey, preferences.globalSearchHotkey))
             return {{}, "preferences-invalid"};
+        if (hasGlobalSearchEnabled) {
+            if (!json.at("globalSearchEnabled").is_boolean()) return {{}, "preferences-invalid"};
+            preferences.globalSearchEnabled = json.at("globalSearchEnabled").get<bool>();
+        }
         return {preferences, {}};
     } catch (...) { return {{}, "preferences-invalid"}; }
 }
@@ -138,6 +147,8 @@ std::string EncodePreferences(const Preferences& preferences) {
     if (preferences.launchpadHotkey != DefaultLaunchpadHotkey) json["launchpadHotkey"] = preferences.launchpadHotkey;
     if (preferences.clipboardHotkey != DefaultClipboardHotkey) json["clipboardHotkey"] = preferences.clipboardHotkey;
     if (preferences.screenshotHotkey != DefaultScreenshotHotkey) json["screenshotHotkey"] = preferences.screenshotHotkey;
+    if (!preferences.globalSearchEnabled) json["globalSearchEnabled"] = false;
+    if (preferences.globalSearchHotkey != DefaultGlobalSearchHotkey) json["globalSearchHotkey"] = preferences.globalSearchHotkey;
     return json.dump();
 }
 std::wstring SerializeSnapshot(const Snapshot& state) {
@@ -164,6 +175,8 @@ std::wstring SerializeSnapshot(const Snapshot& state) {
     if (state.preferences.launchpadHotkey != DefaultLaunchpadHotkey) json["launchpadHotkey"] = state.preferences.launchpadHotkey;
     if (state.preferences.clipboardHotkey != DefaultClipboardHotkey) json["clipboardHotkey"] = state.preferences.clipboardHotkey;
     if (state.preferences.screenshotHotkey != DefaultScreenshotHotkey) json["screenshotHotkey"] = state.preferences.screenshotHotkey;
+    if (!state.preferences.globalSearchEnabled) json["globalSearchEnabled"] = false;
+    if (state.preferences.globalSearchHotkey != DefaultGlobalSearchHotkey) json["globalSearchHotkey"] = state.preferences.globalSearchHotkey;
     if (!state.backupStatus.empty()) json["backupStatus"] = state.backupStatus;
     if (!state.backupError.empty()) json["backupError"] = state.backupError;
     if (state.backupFileCount > 0) json["backupFileCount"] = state.backupFileCount;

@@ -1,0 +1,31 @@
+/* Course schedule settings: form inputs and the course list rows. */
+.course-input {
+  min-width: 180px;
+  padding: 6px 10px;
+  border: 1px solid var(--hd-border, rgba(127, 127, 127, .35));
+  border-radius: 8px;
+  background: var(--hd-surface, rgba(127, 127, 127, .12));
+  color: inherit;
+  font: inherit;
+}
+.course-row label small { opacity: .65; }
+.course-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.course-json-row { align-items: stretch; }
+.course-json {
+  flex: 1;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--hd-border, rgba(127, 127, 127, .35));
+  border-radius: 8px;
+  background: var(--hd-surface, rgba(127, 127, 127, .12));
+  color: inherit;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+.course-file-label { cursor: pointer; }

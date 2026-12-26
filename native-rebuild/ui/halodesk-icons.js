@@ -40,6 +40,7 @@ const iconPaths = {
   moments: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15.5-4.8-4.5a1.5 1.5 0 0 0-2.1 0L7 18"/>`,
   countdown: `<path d="M6 3h12M6 21h12"/><path d="M7.5 3c0 4 4.5 5.5 4.5 9s-4.5 5-4.5 9M16.5 3c0 4-4.5 5.5-4.5 9s4.5 5 4.5 9"/>`,
   notes: `<path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21H14l6-6V5.5A2.5 2.5 0 0 0 17.5 3H14z"/><path d="M14 15h6l-6 6v-6z"/><path d="M8 9h8M8 12.5h4.5"/>`,
+  courseSchedule: `<rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v11M15 9.5v11M3.5 15h17"/>`,
   organizer: `<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10z"/><path d="M8 13.5h8"/>`,
 };
 
@@ -66,6 +67,7 @@ export const itemTones = {
   pomodoro: "rose",
   moments: "amber",
   countdown: "sky",
+  courseSchedule: "emerald",
   organizer: "cyan",
   notes: "amber",
 };

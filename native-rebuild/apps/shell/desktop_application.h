@@ -15,7 +15,7 @@
 #include <string>
 
 namespace lume::shell {
-enum class ManagerPage { Home,Clock,Calendar,Performance,DeviceBattery,Almanac,Weather,Organizer,Icons,Taskbar,ApplicationSettings,MusicDesktop,Dock,TodayTodo,DynamicIsland,Spectrum,Pomodoro,Countdown,Moments,About };
+enum class ManagerPage { Home,Clock,Calendar,Performance,DeviceBattery,Almanac,Weather,Organizer,Icons,Taskbar,ApplicationSettings,MusicDesktop,Dock,TodayTodo,DynamicIsland,Spectrum,Pomodoro,Countdown,Moments,About,CourseSchedule };
 struct DesktopApplicationOptions {
     // Explicit paths are required. Production resolves them in RunDesktopApplication;
     // same-process verification supplies paths below its own build-artifacts folder.
@@ -26,17 +26,23 @@ struct DesktopApplicationOptions {
     std::string deviceBatterySettingsPath;
     std::string pomodoroPreferencesPath;
     std::string countdownPreferencesPath;
+    std::string courseSchedulePreferencesPath;
     std::string momentsPreferencesPath;
     std::string spectrumPreferencesPath;
     std::string almanacPreferencesPath;
     std::string weatherPreferencesPath;
     std::string todayTodoPreferencesPath;
     std::string dynamicIslandPreferencesPath;
+    std::string screenshotPreferencesPath;
     // Every component's liquid glass settings; empty keeps them in memory only.
     std::string glassSettingsPath;
     std::string organizerPreferencesPath;
     DockSessionOptions dock;
     std::string desktopIconsPreferencesPath;
+    // 文件暂存架 staged paths + switch; empty keeps the shelf off.
+    std::string fileShelfPreferencesPath;
+    // 窗口分屏吸附 switch + tuning; empty keeps defaults in memory only.
+    std::string windowSnapPreferencesPath;
     platform::windows::TaskbarPaths taskbarPaths;
     std::string diagnosticsPath;
     ApplicationSettingsOptions applicationSettings;

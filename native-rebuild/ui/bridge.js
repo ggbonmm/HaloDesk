@@ -381,7 +381,7 @@ export function validHostMessage(m) {
     : m.page==='dynamicIsland'?exactKeys(m,['version','type','page'],['section'])&&
       (!Object.hasOwn(m,'section')||m.section==='notifications'||islandStyleWidgets.includes(m.section))
     : m.page==="music"&&m.section==="desktop"?exactKeys(m,["version","type","page","section"])
-    : exactKeys(m,["version","type","page"]) && ["clock","calendar","performance","deviceBattery","pomodoro","countdown","moments","spectrum","almanac","todayTodo","weather","organizer","icons","taskbar","dock"].includes(m.page);
+    : exactKeys(m,["version","type","page"]) && ["clock","calendar","performance","deviceBattery","pomodoro","countdown","courseSchedule","moments","spectrum","almanac","todayTodo","weather","organizer","icons","taskbar","dock"].includes(m.page);
   if(m.type==='taskbar-state') {
     return exactKeys(m,['version','type','enabled','running','transparentTaskbar','autoHideTaskbar','hideBehavior',
       'applying','pendingRecovery','taskbars','mode','error','loadStatus','revision'],
@@ -506,6 +506,18 @@ export function validHostMessage(m) {
       countdownPresets.includes(m.preset) && typeof m.title==="string" && m.title.length<=200 && integerIn(m.date,0,2932896) &&
       typeof m.yearly==="boolean" && ["down","up"].includes(m.mode) && Number.isSafeInteger(m.days) && typeof m.set==="boolean";
   }
+  if (m.type === "courseSchedule-state") {
+    const validCourse = c => exactKeys(c,["id","name","weekday","startMinute","endMinute","period","room","teacher","weekStart","weekEnd","parity"]) &&
+      typeof c.id==="string" && /^[A-Za-z0-9-]{1,64}$/.test(c.id) &&
+      ["name","period","room","teacher"].every(key=>typeof c[key]==="string"&&c[key].length<=120) && c.name.length>0 &&
+      integerIn(c.weekday,1,7) && integerIn(c.startMinute,0,1439) && integerIn(c.endMinute,1,1440) &&
+      c.startMinute<c.endMinute && integerIn(c.weekStart,1,30) && integerIn(c.weekEnd,1,30) &&
+      c.weekStart<=c.weekEnd && ["every","odd","even"].includes(c.parity);
+    return exactKeys(m,[...widgetKeys,"semesterStartDay","remindEnabled","remindMinutes","courses"]) &&
+      validWidgetState(m,152,152) && integerIn(m.semesterStartDay,0,2932896) &&
+      typeof m.remindEnabled==="boolean" && integerIn(m.remindMinutes,1,120) &&
+      Array.isArray(m.courses) && m.courses.length<=200 && m.courses.every(validCourse);
+  }
   if (["performance-state","almanac-state","todayTodo-state"].includes(m.type)) {
     // The performance widget also reports its style and gauge colour, the
     // to-do list its panel colour: both are set from their settings pages.
@@ -628,6 +640,17 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
           return false;
         }
       }
+      if(kind==="courseSchedule"&&(action==="upsert"||action==="import")&&parts.length===3) {
+        const payload=typeof value==="string"?value:"";
+        if(!payload||payload.length>256*1024||typeof webview?.postMessage!=="function") return false;
+        const hex=Array.from(new TextEncoder().encode(payload),byte=>byte.toString(16).padStart(2,"0")).join("");
+        try {
+          webview.postMessage(["v1",kind,action,hex].join("|"));
+          return true;
+        } catch {
+          return false;
+        }
+      }
       const allowed =
         (kind === 'dynamicIsland' && ((parts.length===2 && ['reset','resetAppearance','expand','collapse','focus','stopFocus'].includes(action)) ||
           (parts.length===3 && ((['enabled','locked','hideFullscreen','topmost','hover','autoHide','autoPopupEnabled'].includes(action) && typeof value==='boolean') ||
@@ -678,7 +701,7 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
           (parts.length===3 && ((['enabled','autoHide','restoreOnInput'].includes(action)&&typeof value==='boolean') ||
            (action==='delay'&&Number.isInteger(value)&&value>=3&&value<=60))))) ||
         (kind === "clock" && action === "reset" && parts.length === 2) ||
-        (["performance","deviceBattery","almanac","todayTodo","weather","organizer","pomodoro","countdown","moments"].includes(kind) && action === "reset" && parts.length === 2) ||
+        (["performance","deviceBattery","almanac","todayTodo","weather","organizer","pomodoro","countdown","courseSchedule","moments"].includes(kind) && action === "reset" && parts.length === 2) ||
         (kind === "deviceBattery" && ((parts.length === 2 && action === "refresh") || (parts.length === 3 &&
           ((action === "style" && ["1","2","3"].includes(value)) ||
            (action === "pollInterval" && ["30","60","120","300"].includes(String(value))) ||
@@ -696,6 +719,12 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
           ((action === "style" && styleIn(value,countdownStyleCount)) || (action === "preset" && countdownPresets.includes(value)) ||
            (action === "mode" && ["down","up"].includes(value)) || (action === "date" && integerIn(value,0,2932896)) ||
            (["enabled","yearly"].includes(action) && typeof value === "boolean") || (action === "material" && materials.includes(value)))))) ||
+        (kind === "courseSchedule" && ((parts.length === 2 && action === "clear") || (parts.length === 3 &&
+          ((["enabled","remind"].includes(action) && typeof value === "boolean") ||
+           (action === "material" && materials.includes(value)) ||
+           (action === "remindMinutes" && integerIn(value,1,120)) ||
+           (action === "semesterStart" && integerIn(value,0,2932896)) ||
+           (action === "remove" && integerIn(value,1,200)))))) ||
         (kind === "performance" && action === "resource-snapshot" && parts.length === 2) ||
         (kind === "performance" && action === "style" && parts.length === 3 && ["1","2","3"].includes(value)) ||
         (["weather","performance","almanac","calendar","clock","spectrum","organizer","pomodoro","countdown","moments","todayTodo"].includes(kind) &&
@@ -703,7 +732,7 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
         (["performance","spectrum","todayTodo","clock"].includes(kind) && action === "color" && parts.length === 2) ||
         (kind === "clock" && parts.length === 2 && ["position","center","centerHorizontal"].includes(action)) ||
         (kind === "clock" && action === "scale" && parts.length === 3 && integerIn(value,40,300)) ||
-        (["weather","almanac","performance","deviceBattery","todayTodo","calendar","moments","pomodoro","countdown"].includes(kind) &&
+        (["weather","almanac","performance","deviceBattery","todayTodo","calendar","moments","pomodoro","countdown","courseSchedule"].includes(kind) &&
           action === "scale" && parts.length === 3 && integerIn(value,50,300)) ||
         (kind === "spectrum" && ((parts.length===2 && action==="reset") ||
           (parts.length===3 && ((action==="enabled" && typeof value==="boolean") ||

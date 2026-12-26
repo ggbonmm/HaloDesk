@@ -35,7 +35,9 @@ bool SavesPreferences(const Job& job) {
         job.command.action == ApplicationSettingsAction::SetWallpaperDirectory ||
         job.command.action == ApplicationSettingsAction::SetLaunchpadHotkey ||
         job.command.action == ApplicationSettingsAction::SetClipboardHotkey ||
-        job.command.action == ApplicationSettingsAction::SetScreenshotHotkey);
+        job.command.action == ApplicationSettingsAction::SetScreenshotHotkey ||
+        job.command.action == ApplicationSettingsAction::GlobalSearchEnabled ||
+        job.command.action == ApplicationSettingsAction::SetGlobalSearchHotkey);
 }
 struct UpdateCompletion {
     bool manual = true;
@@ -427,6 +429,10 @@ struct ApplicationSettingsSession::Impl {
             service->SetClipboardHotkey(job.command.hotkey); break;
         case ApplicationSettingsAction::SetScreenshotHotkey:
             service->SetScreenshotHotkey(job.command.hotkey); break;
+        case ApplicationSettingsAction::GlobalSearchEnabled:
+            service->SetGlobalSearchEnabled(job.command.flag); break;
+        case ApplicationSettingsAction::SetGlobalSearchHotkey:
+            service->SetGlobalSearchHotkey(job.command.hotkey); break;
         case ApplicationSettingsAction::ExportConfigBackup: {
             auto& status = completedJob.backup.emplace();
             try {
@@ -670,6 +676,8 @@ std::optional<std::wstring> ApplicationSettingsSession::HandlePage(const ui::App
     case ApplicationSettingsAction::SetLaunchpadHotkey:
     case ApplicationSettingsAction::SetClipboardHotkey:
     case ApplicationSettingsAction::SetScreenshotHotkey:
+    case ApplicationSettingsAction::GlobalSearchEnabled:
+    case ApplicationSettingsAction::SetGlobalSearchHotkey:
     case ApplicationSettingsAction::Autostart:
     case ApplicationSettingsAction::EnableHighPriorityStartup:
     case ApplicationSettingsAction::DisableHighPriorityStartup:

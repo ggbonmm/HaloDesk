@@ -5,7 +5,7 @@ import {initialState,reduce} from '../state.js';
 import {modules,localizedItem} from '../catalog.js';
 import {catalog,card,home,search} from '../pages.js';
 import {setLanguage} from '../localization.js';
-import {dockPage,dockStatus,validDockState,validDockSummonShortcut,dockSummonShortcutFromEvent,dockSummonShortcutDefault} from '../dock.js';
+import {dockPage,dockStatus,validDockState,validDockSummonShortcut,dockSummonShortcutFromEvent,dockSummonShortcutDefault,dockStyles,dockStylePlan,dockStyleActive} from '../dock.js';
 
 const snapshot=(fields={})=>({version:1,type:'dock-state',enabled:false,running:false,material:'liquid-glass',reflection:false,systemTray:false,
   summonEnabled:false,summonShortcutCode:0,summonHotkeyRegistered:false,iconScale:100,
@@ -229,7 +229,9 @@ test('Dock settings place control center after running apps and omit launchpad c
   const settings=dockPage(state,'settings');
   assert.match(settings,/data-settings-scope="dock"/);
   assert.match(settings,/id="dock-material"/);
-  assert.equal([...settings.matchAll(/class="settings-group__body"/g)].length,8);
+  assert.equal([...settings.matchAll(/class="settings-group__body"/g)].length,10);
+  assert.match(settings,/Dock 内容/);
+  assert.match(settings,/dock-contents-note/);
   assert.match(settings,/data-action="dock-reflection"/);
   for(const value of ['liquid-glass','frosted-glass','none'])
     assert.ok(settings.includes(`data-dock-material="${value}" aria-pressed="${value==='frosted-glass'}"`));
@@ -368,4 +370,33 @@ test('Dock layout settings send validated values and keep their state',()=>{
   assert.ok(page.indexOf('id="dock-position-offset"')<page.indexOf('id="dock-bottom-offset"'));
   assert.match(page,/data-dock-position-offset-row[^>]*>/);
   assert.match(page,/id="dock-bottom-offset"/);
+});
+
+test('Dock style presets are one-click combinations of existing parameters',()=>{
+  const styles=dockStyles();
+  assert.equal(styles.length,6);
+  assert.deepEqual(styles.map(style=>style.id),
+    ['clear-glass','soft-frost','dark-acrylic','minimal','colorful','compact']);
+  for(const style of styles){
+    assert.ok(['liquid-glass','frosted-glass','acrylic','none'].includes(style.dock.material));
+    assert.ok(style.dock.iconScale>=50&&style.dock.iconScale<=120);
+    assert.ok(style.dock.iconSpacing>=4&&style.dock.iconSpacing<=24);
+    assert.ok(style.glass.cornerRadius>=0&&style.glass.cornerRadius<=48);
+  }
+  const state={...initialState(),dockStatus:'idle',
+    dock:{...initialState().dock,material:'liquid-glass',iconScale:100,iconSpacing:12,reflection:false}};
+  const plan=dockStylePlan(state,'dark-acrylic');
+  assert.deepEqual(plan.intents,[
+    {scope:'dock',key:'material',value:'acrylic'},
+    {scope:'dock',key:'iconSpacing',value:10},
+  ]);
+  assert.equal(plan.glass.acrylicColor,0x1c2128);
+  assert.equal(dockStylePlan({...state,dockStatus:'saving'},'minimal'),null);
+  assert.equal(dockStylePlan(state,'nope'),null);
+  const clearGlass=dockStyles()[0];
+  assert.equal(dockStyleActive(state,'clear-glass',{...clearGlass.glass}),true);
+  assert.equal(dockStyleActive(state,'clear-glass',{...clearGlass.glass,blurRadius:2}),false);
+  const page=dockPage(state,'settings');
+  for(const style of styles)assert.match(page,new RegExp(`data-dock-style="${style.id}"`));
+  assert.match(page,/Dock 样式/);
 });

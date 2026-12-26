@@ -52,9 +52,10 @@ inline bool OwnedFile(std::wstring_view name, std::wstring_view folder) {
         L"ui-preferences.json", L"calendar-preferences.json", L"performance-preferences.json",
         L"pomodoro-preferences.json", L"countdown-preferences.json", L"moments-preferences.json",
         L"spectrum-preferences.json", L"almanac-preferences.json", L"today-todo-preferences.json",
-        L"weather-preferences.json", L"music-widget.json", L"device-battery-preferences.json"
+        L"weather-preferences.json", L"music-widget.json", L"device-battery-preferences.json",
+        L"course-schedule-preferences.json"
     };
-    for (const auto suffix : {L".paused", L".timer", L".event", L".media", L".look"})
+    for (const auto suffix : {L".paused", L".timer", L".event", L".media", L".look", L".courses"})
         if (Strip(name, suffix)) break;
     constexpr std::wstring_view instance = L".instance-";
     const auto at = name.find(instance);

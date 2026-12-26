@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultIslandNotificationPreferences,normalizeIslandNotificationPreferences,validIslandNotificationCommand,validIslandNotificationState} from '../island-notifications-protocol.js';
+import {defaultIslandNotificationPreferences,doNotDisturbStatus,normalizeIslandNotificationPreferences,validDndSchedules,validIslandNotificationCommand,validIslandNotificationState} from '../island-notifications-protocol.js';
 import {createBridge,validHostMessage} from '../bridge.js';
 import {initialState,reduce} from '../state.js';
 import {islandPage} from '../dynamic-island.js';
@@ -22,6 +22,12 @@ const legacyPreferences=(values={},offWork=true)=>{
   delete p.batteryFullEnabled;
   delete p.batteryConnectEnabled;
   delete p.messagesSystem;
+  delete p.messagesWeChatUia;
+  delete p.dndManual;
+  delete p.dndScheduleEnabled;
+  delete p.dndAllowQQ;
+  delete p.dndAllowWeChat;
+  delete p.dndSchedules;
   if(!offWork){delete p.offWorkEnabled;delete p.offWorkTime;}
   return p;
 };
@@ -31,10 +37,11 @@ const connected=(preferences={},fields={})=>snapshot({messagesQQ:true,...prefere
 
 test('update and wireless battery alerts default on while other notifications remain opt-in',()=>{
   const p=initialState().islandNotifications.preferences;
-  const defaultOn=new Set(['updateEnabled','batteryLowEnabled','batteryTieredAlerts','batteryFullEnabled','batteryConnectEnabled','messagesSystem']);
+  const defaultOn=new Set(['updateEnabled','batteryLowEnabled','batteryTieredAlerts','batteryFullEnabled','batteryConnectEnabled','messagesSystem','messagesWeChatUia']);
   for(const [key,value] of Object.entries(p))if(typeof value==='boolean')assert.equal(value,defaultOn.has(key),key);
   assert.equal(p.offWorkTime,'18:00');assert.equal(p.offWorkStyle,'default');assert.equal(p.messageCooldownSeconds,30);assert.equal(p.batteryLowThreshold,20);
-  assert.equal(Object.keys(p).length,26);
+  assert.deepEqual(p.dndSchedules,[]);assert.equal(p.dndManual,false);assert.equal(p.dndScheduleEnabled,false);
+  assert.equal(Object.keys(p).length,32);
   for(const key of ['careEnabled','weatherEnabled','messagesEnabled'])assert.equal(Object.hasOwn(p,key),false);
   assert.ok(validHostMessage(snapshot()));
   assert.equal(validIslandNotificationState(snapshot({}, {receiving:true})),false);
@@ -47,7 +54,7 @@ test('legacy eighteen and twenty-field snapshots migrate only effective enabled 
     const source=snapshot({}, {preferences:p});
     assert.equal(Object.keys(p).length,offWork?20:18);assert.ok(validHostMessage(source));
     const state=reduce(initialState(),{type:'host',message:source}),migrated=state.islandNotifications.preferences;
-    assert.equal(state.islandNotificationsStatus,'ready');assert.equal(Object.keys(migrated).length,26);
+    assert.equal(state.islandNotificationsStatus,'ready');assert.equal(Object.keys(migrated).length,32);
     assert.equal(migrated.updateEnabled,true);
     assert.equal(migrated.batteryLowEnabled,true);assert.equal(migrated.batteryLowThreshold,20);
     for(const key of ['waterEnabled','standEnabled','sleepEnabled'])assert.equal(migrated[key],careEnabled,key);
@@ -176,4 +183,39 @@ test('notification pages omit permission controls and ignore stale access clicks
   state=reduce(state,{type:'host',message:connected({}, {revision:1})});handlers.get('click')(event);
   state=reduce(state,{type:'host',message:snapshot({}, {runtime:runtime(),revision:2})});handlers.get('click')(event);
   assert.equal(sent.length,0);unmount();assert.equal(handlers.size,0);
+});
+
+test('do-not-disturb schedules validate, normalize and report status',()=>{
+  const schedules=[{enabled:true,start:'22:00',end:'07:00',days:31},{enabled:false,start:'12:30',end:'13:30',days:127}];
+  assert.ok(validDndSchedules(schedules));assert.ok(validDndSchedules([]));
+  for(const bad of [[{enabled:true,start:'22:00',end:'22:00',days:127}],
+      [{enabled:true,start:'24:00',end:'07:00',days:127}],
+      [{enabled:true,start:'22:00',end:'07:00',days:128}],
+      [{enabled:true,start:'22:00',end:'07:00'}],
+      [{enabled:true,start:'22:00',end:'07:00',days:127,extra:1}],
+      Array.from({length:9},()=>({enabled:true,start:'22:00',end:'07:00',days:127})),
+      '22:00-07:00',null])
+    assert.equal(validDndSchedules(bad),false,JSON.stringify(bad));
+  const sent=[],bridge=createBridge({postMessage:m=>sent.push(m)});
+  assert.ok(bridge.islandNotifications('set',{key:'dndSchedules',value:schedules}));
+  assert.ok(bridge.islandNotifications('set',{key:'dndManual',value:true}));
+  assert.equal(bridge.islandNotifications('set',{key:'dndSchedules',value:[{enabled:true,start:'07:00',end:'07:00',days:127}]}),false);
+  assert.equal(sent.length,2);
+  // Older hosts/files without the dnd fields normalize to off/empty.
+  const older=snapshot();for(const key of ['dndManual','dndScheduleEnabled','dndAllowQQ','dndAllowWeChat','dndSchedules'])delete older.preferences[key];
+  assert.ok(validHostMessage(older));
+  const migrated=reduce(initialState(),{type:'host',message:older}).islandNotifications.preferences;
+  assert.equal(migrated.dndManual,false);assert.deepEqual(migrated.dndSchedules,[]);
+  // Friday 22:00-07:00 (days mask Mon-Fri) covers Saturday 03:00, not Saturday night.
+  const prefs={...defaultIslandNotificationPreferences(),dndScheduleEnabled:true,
+    dndSchedules:[{enabled:true,start:'22:00',end:'07:00',days:31}]};
+  assert.deepEqual(doNotDisturbStatus(prefs,new Date(2026,11,25,23,0)),{active:true,manual:false,scheduled:true});
+  assert.equal(doNotDisturbStatus(prefs,new Date(2026,11,26,3,0)).active,true);
+  assert.equal(doNotDisturbStatus(prefs,new Date(2026,11,26,23,0)).active,false);
+  assert.equal(doNotDisturbStatus(prefs,new Date(2026,11,25,12,0)).active,false);
+  assert.deepEqual(doNotDisturbStatus({...prefs,dndManual:true},new Date(2026,11,25,12,0)),
+    {active:true,manual:true,scheduled:false});
+  const page=islandPage(reduce(initialState(),{type:'host',message:snapshot({dndScheduleEnabled:true,dndSchedules:schedules})}),'notifications');
+  for(const text of ['勿扰','手动勿扰','定时勿扰','添加时段','微信放行','QQ 放行','跨午夜'])assert.ok(page.includes(text),text);
+  assert.match(page,/data-dnd-schedules/);assert.match(page,/data-dnd-add/);
 });

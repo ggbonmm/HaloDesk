@@ -48,6 +48,9 @@ constexpr float RemoveDistance = 36;
 // A minimized window's thumbnail: at most this share of the icon height, and
 // its program's icon as a badge on the lower-right corner.
 constexpr float ThumbnailHeight = .82f, BadgeSize = .44f;
+// Running-app dot under icons: off by George's preference (2026-12-26).
+// Flip to true to restore; no settings toggle exists for it.
+constexpr bool ShowRunningDot = false;
 float ItemWidth(const dock::Item& item) {
     if (item.kind == dock::Kind::Separator) return 1.f;
     if (item.kind == dock::Kind::NotificationArea) return DockWindow::NotificationWidth;
@@ -1541,7 +1544,7 @@ struct DockWindow::Impl {
                 iconCanvas->Ellipse(ringRect, 0x14171f, .92f);
                 iconCanvas->Ellipse(badgeRect, 0xff3b30, .95f + static_cast<float>(phase) * .05f);
             }
-            if (item.running) {
+            if (ShowRunningDot && item.running) {
                 // Small, quiet running dot centred in the margin below the icon.
                 const float dotY = item.progress >= 0.f ? bottom + 9.f : bottom + 5.5f;
                 iconCanvas->Rounded(Physical({left + size / 2 - 1.75f, dotY, 3.5f, 3.5f}), 1.75f,

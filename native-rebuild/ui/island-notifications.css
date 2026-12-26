@@ -88,3 +88,21 @@
 @media (max-width: 900px) { .in-layout { grid-template-columns: minmax(0,1fr); gap: 28px; } .in-column { gap: 28px; } .in-row__text small { max-width: none; } .in-value { max-width: 190px; font-size: 12px !important; } .in-row { min-height: 74px; } .in-module--messages { max-width: none; } .in-preview__stage { min-height: 120px; } }
 @media (max-width: 520px) { .in-page-head { gap: 12px; margin-bottom: 26px; } .in-page-head .settings-component-title { font-size: 24px; } .in-page-head p { font-size: 12px; } .in-card { padding-inline: 12px; } .in-row { flex-wrap: wrap; gap: 9px; } .in-row__text { flex-basis: calc(100% - 88px); } .in-row__controls { margin-left: auto; } .in-row__text + .in-row__controls:has(.in-value) { flex: 1 1 calc(100% - 43px); margin-left: 43px; justify-content: space-between; } .in-value { justify-content: flex-start; padding-left: 0; } .in-editor { padding-left: 0; } .in-module__head p { font-size: 11px; } .in-preview__stage { padding-inline: 12px; } .in-preview__pill { padding-inline: 14px; } }
 @media (prefers-reduced-motion: reduce) { .in-value svg, .in-switch, .in-switch > span { transition: none; } }
+.in-dnd-schedules { border-top: 1px dotted rgba(255,255,255,.12); }
+.in-dnd-empty { margin: 0; padding: 14px 0; color: var(--in-muted); font-size: 11px; line-height: 1.6; }
+.in-dnd-schedule { padding: 12px 0; }
+.in-dnd-schedule + .in-dnd-schedule { border-top: 1px dotted rgba(255,255,255,.12); }
+.in-dnd-schedule__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--in-text); font-size: 12px; font-weight: 550; }
+.in-dnd-schedule__actions { display: flex; align-items: center; gap: 10px; }
+.in-dnd-remove { padding: 4px 2px; border: 0; background: none; color: var(--in-muted); font-size: 11px; }
+.in-dnd-remove:hover:not(:disabled) { color: #f2938d; }
+.in-dnd-remove:disabled { opacity: .45; }
+.in-dnd-schedule__times { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; margin-top: 10px; }
+.in-dnd-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.in-dnd-day { width: 30px; height: 28px; padding: 0; border: 1px solid var(--in-line); border-radius: 8px; background: var(--in-control); color: var(--in-muted); font-size: 11px; }
+.in-dnd-day.checked { border-color: var(--beauty-accent); color: #fff; background: var(--beauty-accent); }
+.in-dnd-day:disabled { opacity: .45; }
+.in-dnd-actions { padding: 2px 0 14px; }
+.in-dnd-actions .in-access { margin-top: 0; }
+.in-dnd-actions .in-access:disabled { opacity: .45; }
+.in-dnd-status { margin: 0; padding: 12px 0 14px; border-top: 1px dotted rgba(255,255,255,.12); color: #858e9e; font-size: 11px; line-height: 1.65; }

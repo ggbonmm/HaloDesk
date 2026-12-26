@@ -1,7 +1,7 @@
 import {escapeHTML as h} from './dom.js';
 import {t} from './localization.js';
 import {syncSettingsControlBusy,syncSettingsPending} from './settings-frame.js';
-import {defaultIslandNotificationPreferences,validIslandNotificationValue} from './island-notifications-protocol.js';
+import {defaultIslandNotificationPreferences,doNotDisturbStatus,validDndSchedules,validIslandNotificationValue} from './island-notifications-protocol.js';
 
 const careEnabled=p=>p.waterEnabled||p.standEnabled||p.sleepEnabled||p.offWorkEnabled;
 const weatherEnabled=p=>p.weatherSevere||p.weatherRain||p.weatherTemperatureDrop;
@@ -82,7 +82,7 @@ function connection(state){
     if(r.qq==='attention')return {tag:t('仅应用提醒','App alerts only'),text:p.messagesWeChat&&r.wechat==='listening'?t('QQ 或微信有新提醒时显示在灵动岛上，不显示消息摘要。','QQ and WeChat alerts appear on the island without message previews.'):t('QQ 有新提醒时显示在灵动岛上，不显示消息摘要。','QQ alerts appear on the island without message previews.')};
   }
   if(p.messagesWeChat&&r.wechat==='error')return {tag:t('微信暂不可用','WeChat unavailable'),text:t('暂时无法订阅微信的任务栏注意提示。','WeChat taskbar attention alerts could not be subscribed to.')};
-  return {tag:t('接收已开启','Listening'),text:p.messagesQQ&&p.messagesWeChat?t('QQ 接收系统通知；微信仅提示应用有新提醒。','QQ uses Windows notifications; WeChat signals that the app needs attention.'):p.messagesQQ?t('接收 QQ 发送到 Windows 的通知。','Receiving notifications that QQ submits to Windows.'):t('接收微信任务栏注意提示，不读取聊天正文。','Listening for WeChat taskbar attention alerts without reading chat content.')};
+  return {tag:t('接收已开启','Listening'),text:p.messagesQQ&&p.messagesWeChat?t('QQ 接收系统通知；微信仅提示应用有新提醒。','QQ uses Windows notifications; WeChat signals that the app needs attention.'):p.messagesQQ?t('接收 QQ 发送到 Windows 的通知。','Receiving notifications that QQ submits to Windows.'):t('优先接收微信系统通知内容，无内容时用任务栏注意提示。','Receiving WeChat notification content when available, otherwise taskbar attention alerts.')};
 }
 function syncConnection(page,state){
   const info=connection(state),r=state.islandNotifications?.runtime,p=preferenceOf(state);
@@ -93,6 +93,51 @@ function syncConnection(page,state){
     subtitles[0].textContent=careEnabled(p)&&r.care==='island-off'?t('开启灵动岛后开始提醒','Turn on the island to start reminders'):t('让专注的日常，也有适时的休息','Small pauses for a more comfortable day');
     subtitles[1].textContent=weatherEnabled(p)?(r.weather==='island-off'?t('开启灵动岛后开始提醒','Turn on the island to start reminders'):r.weather==='waiting'?t('等待所选城市的最新天气','Waiting for fresh weather for your selected city'):t('根据所选城市的天气变化提醒','Alerts for weather changes in your selected city')):t('天气有变化，出门更从容','Stay a step ahead of changing weather');
   }
+}
+const dndDayLabels=()=>[t('一','Mo'),t('二','Tu'),t('三','We'),t('四','Th'),t('五','Fr'),t('六','Sa'),t('日','Su')];
+function dndScheduleRow(entry,index,disabled){
+  const days=dndDayLabels().map((label,day)=>'<button type="button" class="in-dnd-day'+((entry.days&(1<<day))?' checked':'')+'" data-dnd-day="'+day+'" data-dnd-index="'+index+'" aria-pressed="'+!!(entry.days&(1<<day))+'" aria-label="'+h(t('星期','Weekday')+label)+'"'+disabledAttr(disabled)+'>'+label+'</button>').join('');
+  return '<div class="in-dnd-schedule" data-dnd-schedule-row="'+index+'">'+
+    '<div class="in-dnd-schedule__head"><span>'+t('时段 ','Window ')+(index+1)+(entry.start>entry.end?' · '+t('跨午夜','crosses midnight'):'')+'</span>'+
+    '<span class="in-dnd-schedule__actions"><button type="button" class="switch in-switch in-switch--small switch--compact'+(entry.enabled?' checked':'')+'" role="switch" aria-label="'+h(t('启用该时段','Enable this window'))+'" aria-checked="'+!!entry.enabled+'" data-dnd-toggle="'+index+'"'+disabledAttr(disabled)+'><span></span></button>'+
+    '<button type="button" class="in-dnd-remove" data-dnd-remove="'+index+'"'+disabledAttr(disabled)+'>'+t('删除','Remove')+'</button></span></div>'+
+    '<div class="in-dnd-schedule__times">'+
+    '<label class="in-field"><span>'+t('开始','Start')+'</span><input class="in-time" type="time" value="'+h(entry.start)+'" data-dnd-time="start" data-dnd-index="'+index+'" aria-label="'+h(t('开始时间','Start time'))+'"'+disabledAttr(disabled)+'></label>'+
+    '<label class="in-field"><span>'+t('结束','End')+'</span><input class="in-time" type="time" value="'+h(entry.end)+'" data-dnd-time="end" data-dnd-index="'+index+'" aria-label="'+h(t('结束时间','End time'))+'"'+disabledAttr(disabled)+'></label></div>'+
+    '<div class="in-dnd-days" role="group" aria-label="'+h(t('重复星期','Repeat on'))+'">'+days+'</div></div>';
+}
+function dndScheduleList(p,disabled){
+  const schedules=p.dndSchedules??[];
+  if(!schedules.length)return '<p class="in-dnd-empty">'+t('还没有时段。添加后按星期重复，结束早于开始表示跨午夜（如 22:00–07:00）。','No windows yet. Add one to repeat weekly; an end before the start crosses midnight (e.g. 22:00-07:00).')+'</p>';
+  return schedules.map((entry,index)=>dndScheduleRow(entry,index,disabled)).join('');
+}
+function dndStatusText(p){
+  const status=doNotDisturbStatus(p);
+  const allow=[p.dndAllowWeChat?t('微信','WeChat'):null,p.dndAllowQQ?'QQ':null].filter(Boolean).join(t('、',', '));
+  if(status.active)return (status.manual?t('勿扰中（手动开启）','Do not disturb is on (manual)'):t('勿扰中（定时时段）','Do not disturb is on (scheduled)'))+
+    (allow?t('，'+allow+'仍会提醒','; '+allow+' still alert'):'')+
+    t('；静音的通知仍会进入消息历史。','; silenced notices still go to message history.');
+  if(p.dndScheduleEnabled&&(p.dndSchedules??[]).length)return t('定时勿扰已开启，当前不在时段内。','Scheduled do-not-disturb is on; outside its windows right now.');
+  return t('勿扰未开启。静音期间通知不弹出，但仍进入消息历史。','Do not disturb is off. Silenced notices do not pop, but still go to message history.');
+}
+function dndRow(key,label,hint,iconHTML,p,disabled){
+  return '<div class="in-row-shell" data-island-notification-row="'+key+'"><div class="in-row">'+iconHTML+
+    '<div class="in-row__text"><span class="in-row__label">'+label+'</span><small>'+hint+'</small></div>'+
+    '<div class="in-row__controls">'+switchControl(key,label,p,disabled,true)+'</div></div></div>';
+}
+function dndSection(p,disabled){
+  const bell='<span class="in-icon in-icon--update" aria-hidden="true">'+icons.bell+'</span>';
+  return '<section class="in-module" data-island-notification-group="dnd" aria-label="'+t('勿扰','Do not disturb')+'">'+
+    moduleHead(t('勿扰','Do not disturb'),t('时段内通知静音不弹，仍进消息历史','Notices stay quiet in the window and still reach history'))+
+    '<div class="in-card">'+
+    dndRow('dndManual',t('手动勿扰','Manual do not disturb'),t('一键立即静音，优先于定时时段','Silence now; takes priority over schedules'),bell,p,disabled)+
+    dndRow('dndScheduleEnabled',t('定时勿扰','Scheduled do not disturb'),t('按下面的时段与星期自动静音','Silence automatically in the windows below'),bell,p,disabled)+
+    '<div class="in-dnd-schedules" data-dnd-schedules data-signature="'+h(JSON.stringify(p.dndSchedules??[]))+'">'+dndScheduleList(p,disabled)+'</div>'+
+    '<div class="in-dnd-actions"><button type="button" class="in-access" data-dnd-add'+disabledAttr(disabled||(p.dndSchedules??[]).length>=8)+'>'+t('添加时段（最多 8 段）','Add a window (up to 8)')+'</button></div>'+
+    dndRow('dndAllowWeChat',t('微信放行','Allow WeChat'),t('勿扰期间微信仍弹出提醒','WeChat still pops during do not disturb'),icon('wechat'),p,disabled)+
+    dndRow('dndAllowQQ',t('QQ 放行','Allow QQ'),t('勿扰期间 QQ 仍弹出提醒','QQ still pops during do not disturb'),icon('qq'),p,disabled)+
+    '<p class="in-dnd-status" data-dnd-status role="status">'+h(dndStatusText(p))+'</p>'+
+    '</div></section>';
 }
 export function islandNotificationsPage(state){
   const p=preferenceOf(state),disabled=busy(state);
@@ -130,12 +175,15 @@ export function islandNotificationsPage(state){
     row({id:'battery-low',key:'batteryLowEnabled',label:t('低电量预警','Low battery alert'),hint:t('外设电量低于阈值时预警','Alert when a wireless device drops below threshold'),group:'battery',p,disabled,editor:batteryLowEditor}),
     row({id:'battery-full',key:'batteryFullEnabled',label:t('充电完成提醒','Fully charged alert'),hint:t('无线外设充满电时提示一次','Notify once when a charging peripheral reaches 100%'),group:'battery',p,disabled}),
     row({id:'battery-connect',key:'batteryConnectEnabled',label:t('外设连接弹窗','Device connect popup'),hint:t('无线设备上线时短暂显示电量','Briefly show battery when a wireless device connects'),group:'battery',p,disabled}),
-    '</div></section></div>',
+    '</div></section>',
+    dndSection(p,disabled),
+    '</div>',
     '<section class="in-module in-module--messages" data-island-notification-group="messages" aria-label="'+t('消息通知','Messages')+'">',
     moduleHead(t('消息通知','Messages'),''),
     '<div class="in-card">',
     row({id:'qq',key:'messagesQQ',label:t('QQ 通知','QQ notifications'),hint:t('接收 QQ 的系统通知或注意提示','QQ system notifications or attention alerts'),group:'messages',p,disabled}),
-    row({id:'wechat',key:'messagesWeChat',label:t('微信提醒','WeChat alerts'),hint:t('仅提示应用有新提醒，不读取聊天正文','App attention alerts without reading chat content'),group:'messages',p,disabled}),
+    row({id:'wechat',key:'messagesWeChat',label:t('微信提醒','WeChat alerts'),hint:t('微信消息进岛提醒','WeChat message alerts on the island'),group:'messages',p,disabled}),
+    row({id:'wechat-uia',key:'messagesWeChatUia',label:t('读取微信消息内容','Read WeChat message content'),hint:t('从微信会话列表读取会话名与最新消息显示在岛上；微信窗口需保持打开，别最小化或收进托盘','Reads chat name and latest message from the WeChat conversation list; keep the WeChat window open, not minimized or in the tray'),group:'messages',p,disabled}),
     row({id:'lume',key:'messagesSystem',label:t('系统通知进岛','System notifications'),hint:t('所有软件发到 Windows 通知中心的通知都显示在灵动岛上，带应用头像','Every app notification in the Windows notification center appears on the island with its app icon'),group:'messages',p,disabled}),
     row({id:'preview',key:'messagePreview',label:t('显示消息摘要','Show message preview'),hint:t('仅对支持内容预览的通知生效，默认关闭','For notifications that support previews; off by default'),group:'messages',p,disabled}),
     '<div class="in-row-shell" data-island-notification-row="messageCooldownSeconds"><div class="in-row"><span class="in-icon in-icon--update" aria-hidden="true">'+icons.bell+'</span><div class="in-row__text"><span class="in-row__label">'+t('提醒冷却','Alert cooldown')+'</span><small>'+t('连续消息防刷屏间隔（1–45 秒）','Gap between repeated alerts (1–45 s)')+'</small></div><div class="in-row__controls"><span class="in-field__input in-row__number"><input type="number" min="1" max="45" step="1" value="'+h(p.messageCooldownSeconds)+'" inputmode="numeric" data-island-notification-key="messageCooldownSeconds" aria-label="'+h(t('提醒冷却','Alert cooldown'))+'"'+disabledAttr(disabled||inactiveKey('messageCooldownSeconds',p))+'><span>'+t('秒','s')+'</span></span></div></div></div>',
@@ -167,6 +215,19 @@ export function syncIslandNotifications(root,state){
     syncSettingsControlBusy(button,saving||inactiveKey(key,p));
     if(inactiveKey(key,p)){button.setAttribute('aria-expanded','false');const panel=page.querySelector('[data-island-notification-panel="'+button.dataset.islandNotificationEditor+'"]');if(panel)panel.hidden=true;}
   });
+  const dndList=page.querySelector('[data-dnd-schedules]');
+  if(dndList){
+    const signature=JSON.stringify(p.dndSchedules??[]);
+    // The list is structural: rebuild it when confirmed schedules change (or
+    // a save failed, to drop the unconfirmed edit), not on every sync.
+    if(dndList.dataset.signature!==signature||state.islandNotificationsStatus==='error'){
+      dndList.innerHTML=dndScheduleList(p,saving);dndList.dataset.signature=signature;
+    }
+    page.querySelectorAll('[data-dnd-add],[data-dnd-remove],[data-dnd-toggle],[data-dnd-day],input[data-dnd-time]').forEach(control=>{
+      syncSettingsControlBusy(control,saving||(control.hasAttribute('data-dnd-add')&&(p.dndSchedules??[]).length>=8));
+    });
+    const dndStatus=page.querySelector('[data-dnd-status]');if(dndStatus)dndStatus.textContent=dndStatusText(p);
+  }
   const status=page.querySelector('[data-island-notification-status]'),text=noticeStatus(state);
   status.textContent=text;status.hidden=!text;status.classList.toggle('is-error',state.islandNotificationsStatus==='error');
   syncConnection(page,state);
@@ -185,10 +246,34 @@ export function mountIslandNotifications(root,{getState,send}){
       const panel=root.querySelector('[data-island-notification-panel="'+editor.dataset.islandNotificationEditor+'"]');
       const opening=panel.hidden;panel.hidden=!opening;editor.setAttribute('aria-expanded',String(opening));if(opening)(panel.querySelector('[data-settings-choice-trigger]')||panel.querySelector('input'))?.focus();return;
     }
+    const dndButton=event.target.closest('[data-dnd-add],[data-dnd-remove],[data-dnd-toggle],[data-dnd-day]');
+    if(dndButton&&root.contains(dndButton)&&enabledControl(dndButton)){
+      const p=preferenceOf(getState()),schedules=(p.dndSchedules??[]).map(entry=>({...entry}));
+      if(dndButton.hasAttribute('data-dnd-add')){
+        if(schedules.length>=8)return;
+        schedules.push({enabled:true,start:'22:00',end:'07:00',days:127});
+      }else{
+        const index=Number(dndButton.dataset.dndRemove??dndButton.dataset.dndToggle??dndButton.dataset.dndIndex);
+        if(!schedules[index])return;
+        if(dndButton.hasAttribute('data-dnd-remove'))schedules.splice(index,1);
+        else if(dndButton.hasAttribute('data-dnd-toggle'))schedules[index].enabled=!schedules[index].enabled;
+        else schedules[index].days^=(1<<Number(dndButton.dataset.dndDay));
+      }
+      submit('dndSchedules',schedules);return;
+    }
     const control=event.target.closest('[data-island-notification-key][role="switch"]');
     if(control&&root.contains(control)&&enabledControl(control)){const p=preferenceOf(getState());submit(control.dataset.islandNotificationKey,!p[control.dataset.islandNotificationKey]);}
   };
   const change=event=>{
+    const dndTime=event.target.closest('input[data-dnd-time]');
+    if(dndTime&&root.contains(dndTime)&&enabledControl(dndTime)){
+      const p=preferenceOf(getState()),schedules=(p.dndSchedules??[]).map(entry=>({...entry}));
+      const index=Number(dndTime.dataset.dndIndex),field=dndTime.dataset.dndTime;
+      if(!schedules[index])return;
+      schedules[index][field]=dndTime.value;
+      if(!validDndSchedules(schedules)){dndTime.value=p.dndSchedules[index][field];return;}
+      submit('dndSchedules',schedules);return;
+    }
     const control=event.target.closest('input[data-island-notification-key],select[data-island-notification-key]');
     if(!control||!root.contains(control)||!enabledControl(control))return;
     const key=control.dataset.islandNotificationKey,value=limits[key]?Number(control.value):control.value;

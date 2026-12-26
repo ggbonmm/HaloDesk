@@ -7,7 +7,8 @@ add_test(NAME lume-external-lyrics-test COMMAND lume-external-lyrics-test)
 set_tests_properties(lume-external-lyrics-test PROPERTIES TIMEOUT 10 LABELS "isolated;dynamic-island")
 
 add_executable(lume-island-notification-preferences-test island_notification_preferences_test.cpp
-  ../../apps/shell/island_notification_preferences.cpp)
+  ../../apps/shell/island_notification_preferences.cpp
+  ../../core/dynamic_island/do_not_disturb.cpp)
 target_include_directories(lume-island-notification-preferences-test PRIVATE ../..)
 target_compile_features(lume-island-notification-preferences-test PRIVATE cxx_std_17)
 set_target_properties(lume-island-notification-preferences-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -31,11 +32,12 @@ add_test(NAME lume-island-reminder-scheduler-test COMMAND lume-island-reminder-s
 set_tests_properties(lume-island-reminder-scheduler-test PROPERTIES TIMEOUT 10 LABELS "isolated;dynamic-island")
 add_executable(lume-island-notification-receiver-test island_notification_receiver_test.cpp
   ../../platform/windows/dynamic_island/notification_receiver.cpp
+  ../../platform/windows/dynamic_island/wechat_uia_reader.cpp
   ../../platform/windows/diagnostics/runtime_log.cpp)
 target_include_directories(lume-island-notification-receiver-test PRIVATE ../..)
 target_compile_features(lume-island-notification-receiver-test PRIVATE cxx_std_17)
 target_compile_definitions(lume-island-notification-receiver-test PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-target_link_libraries(lume-island-notification-receiver-test PRIVATE runtimeobject user32 ole32 oleaut32 dbghelp)
+target_link_libraries(lume-island-notification-receiver-test PRIVATE runtimeobject user32 ole32 oleaut32 uiautomationcore dbghelp)
 set_target_properties(lume-island-notification-receiver-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 lume_enable_native_warnings(lume-island-notification-receiver-test)
 add_test(NAME lume-island-notification-receiver-test COMMAND lume-island-notification-receiver-test)
@@ -178,3 +180,19 @@ target_compile_features(lume-netease-elog-test PRIVATE cxx_std_17)
 lume_enable_native_warnings(lume-netease-elog-test)
 add_test(NAME lume-netease-elog-test COMMAND lume-netease-elog-test)
 set_tests_properties(lume-netease-elog-test PROPERTIES TIMEOUT 10 LABELS "isolated;dynamic-island")
+
+add_executable(lume-wechat-session-parse-test wechat_session_parse_test.cpp)
+target_include_directories(lume-wechat-session-parse-test PRIVATE ../..)
+target_compile_features(lume-wechat-session-parse-test PRIVATE cxx_std_17)
+lume_enable_native_warnings(lume-wechat-session-parse-test)
+add_test(NAME lume-wechat-session-parse-test COMMAND lume-wechat-session-parse-test)
+set_tests_properties(lume-wechat-session-parse-test PROPERTIES TIMEOUT 10 LABELS "isolated;dynamic-island")
+
+add_executable(lume-do-not-disturb-test do_not_disturb_test.cpp
+  ../../core/dynamic_island/do_not_disturb.cpp)
+target_include_directories(lume-do-not-disturb-test PRIVATE ../..)
+target_compile_features(lume-do-not-disturb-test PRIVATE cxx_std_17)
+set_target_properties(lume-do-not-disturb-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+lume_enable_native_warnings(lume-do-not-disturb-test)
+add_test(NAME lume-do-not-disturb-test COMMAND lume-do-not-disturb-test)
+set_tests_properties(lume-do-not-disturb-test PROPERTIES TIMEOUT 10 LABELS "isolated;dynamic-island")

@@ -1,9 +1,11 @@
 #pragma once
+#include "core/dynamic_island/do_not_disturb.h"
 #include "core/settings/file_store.h"
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace lume::shell {
 struct IslandNotificationSettings {
@@ -24,6 +26,8 @@ struct IslandNotificationSettings {
     int temperatureDropDegrees = 5;
     bool messagesQQ = false;
     bool messagesWeChat = false;
+    // Read WeChat message content from its conversation list (UI Automation).
+    bool messagesWeChatUia = true;
     // Generic Windows notification-center toasts from all other apps.
     bool messagesSystem = true;
     bool messagePreview = false;
@@ -34,6 +38,14 @@ struct IslandNotificationSettings {
     bool batteryTieredAlerts = true;
     bool batteryFullEnabled = true;
     bool batteryConnectEnabled = true;
+    // Do-not-disturb: manual switch wins over the weekly schedules; while
+    // active, island notices are silenced (still recorded in history)
+    // except whitelisted QQ / WeChat. Defaults keep existing behaviour.
+    bool dndManual = false;
+    bool dndScheduleEnabled = false;
+    bool dndAllowQQ = false;
+    bool dndAllowWeChat = false;
+    std::vector<dynamic_island::DndSchedule> dndSchedules;
 };
 
 // Page preferences only. Reading or saving these settings never grants access,

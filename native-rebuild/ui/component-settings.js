@@ -7,6 +7,7 @@ import {todayTodoPage,todayTodoNotice,syncTodayTodoControls} from './today-todo.
 import {almanacPage,almanacNotice,syncAlmanacControls} from './almanac.js';
 import {pomodoroPage,pomodoroNotice,syncPomodoroControls} from './pomodoro.js';
 import {countdownPage,countdownNotice,syncCountdownControls} from './countdown.js';
+import {courseSchedulePage,courseScheduleNotice,syncCourseScheduleControls} from './course-schedule.js';
 import {momentsPage,momentsNotice,syncMomentsControls} from './moments.js';
 import {weatherPage,weatherNotice,syncWeatherControls} from './weather.js';
 import {organizerPage,organizerNotice,syncOrganizerControls} from './organizer.js';
@@ -42,6 +43,7 @@ const pages=[
   {scope:'almanac',messages:['almanac-state'],render:almanacPage,sync:syncAlmanacControls,notice:almanacNotice},
   {scope:'pomodoro',messages:['pomodoro-state'],render:pomodoroPage,sync:syncPomodoroControls,notice:pomodoroNotice},
   {scope:'countdown',messages:['countdown-state'],render:countdownPage,sync:syncCountdownControls,notice:countdownNotice},
+  {scope:'courseSchedule',messages:['courseSchedule-state'],render:courseSchedulePage,sync:syncCourseScheduleControls,notice:courseScheduleNotice},
   {scope:'moments',messages:['moments-state'],render:momentsPage,sync:syncMomentsControls,notice:momentsNotice},
   {scope:'weather',messages:['weather-state'],render:weatherPage,sync:syncWeatherControls,notice:weatherNotice},
   {scope:'organizer',messages:['organizer-state'],render:organizerPage,sync:syncOrganizerControls,notice:organizerNotice},

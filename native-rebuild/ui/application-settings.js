@@ -10,6 +10,7 @@ export { validApplicationSettingsState as isApplicationSettingsSnapshot };
 const sections = ["general", "performance", "about"];
 const DEFAULT_HOTKEYS = {
   launchpadHotkey: "Alt+Space",
+  globalSearchHotkey: "Alt+Space",
   clipboardHotkey: "Ctrl+Shift+V",
   screenshotHotkey: "Alt+A",
 };
@@ -82,6 +83,9 @@ const text = {
     hotkeysHeading: "全局快捷键",
     hotkeysDescription: "点击按钮后按下组合键即可修改（支持 Ctrl / Alt / Shift / Win 组合，按 Esc 取消）。",
     launchpadHotkey: "启动台快搜",
+    globalSearchEnabled: "全局搜索快速启动",
+    globalSearchDescription: "呼出搜索框查找应用、文件和文件夹，回车打开。与启动台同为 Alt+Space 时优先呼出全局搜索，改掉任一快捷键即可两者并存。",
+    globalSearchHotkey: "全局搜索",
     hotkeyDisabled: "未设置",
     hotkeyListening: "请按下组合键…",
     hotkeyClear: "清除",
@@ -183,6 +187,9 @@ const text = {
     hotkeysHeading: "Global Shortcuts",
     hotkeysDescription: "Click a shortcut button and press a key combination (Ctrl / Alt / Shift / Win + key, Esc to cancel).",
     launchpadHotkey: "Quick Launchpad",
+    globalSearchEnabled: "Global quick search",
+    globalSearchDescription: "Summon a search box for apps, files and folders; Enter opens. While it shares Alt+Space with the launchpad, search wins; change either shortcut to keep both.",
+    globalSearchHotkey: "Global search",
     hotkeyDisabled: "Disabled",
     hotkeyListening: "Press keys…",
     hotkeyClear: "Clear",
@@ -377,6 +384,19 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
         <button type="button" class="hd-hotkey-mini" data-hotkey-clear="launchpadHotkey" data-settings-text="hotkeyClear"></button>
       </div>
     </div>
+    <div class="application-settings__switch-row">
+      <label class="application-settings__switch-label" for="lume-global-search-switch"><span class="application-settings__label" data-settings-text="globalSearchEnabled"></span></label>
+      <input id="lume-global-search-switch" type="checkbox" role="switch" data-setting="globalSearchEnabled">
+    </div>
+    <p class="application-settings__description" data-settings-text="globalSearchDescription"></p>
+    <div class="hd-hotkey-row">
+      <span class="hd-hotkey-row__label" data-settings-text="globalSearchHotkey"></span>
+      <div class="hd-hotkey-row__controls">
+        <button type="button" class="hd-hotkey-btn" data-hotkey-capture="globalSearchHotkey"></button>
+        <button type="button" class="hd-hotkey-mini" data-hotkey-reset="globalSearchHotkey" data-settings-text="hotkeyReset"></button>
+        <button type="button" class="hd-hotkey-mini" data-hotkey-clear="globalSearchHotkey" data-settings-text="hotkeyClear"></button>
+      </div>
+    </div>
     </div></div>
     <div class="application-settings__field">
     <div class="application-settings__label" data-settings-text="perfSceneHeading"></div>
@@ -425,6 +445,8 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
     performanceSettings: { ...defaultPerformanceSettings },
     gamePrograms: [],
     launchpadHotkey: DEFAULT_HOTKEYS.launchpadHotkey,
+    globalSearchEnabled: true,
+    globalSearchHotkey: DEFAULT_HOTKEYS.globalSearchHotkey,
     clipboardHotkey: DEFAULT_HOTKEYS.clipboardHotkey,
     screenshotHotkey: DEFAULT_HOTKEYS.screenshotHotkey,
     backupStatus: "",
@@ -443,6 +465,8 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
     autostart: true,
     updateReminders: false,
     launchpadHotkey: DEFAULT_HOTKEYS.launchpadHotkey,
+    globalSearchEnabled: true,
+    globalSearchHotkey: DEFAULT_HOTKEYS.globalSearchHotkey,
     clipboardHotkey: DEFAULT_HOTKEYS.clipboardHotkey,
     screenshotHotkey: DEFAULT_HOTKEYS.screenshotHotkey,
   };
@@ -517,7 +541,7 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
       backupEl.classList.toggle("is-error", backupErr);
       backupEl.classList.toggle("is-success", !backupErr && !!backupMsg);
     }
-    for (const key of ["language", "autostart"]) {
+    for (const key of ["language", "autostart", "globalSearchEnabled"]) {
       const control = root.querySelector('[data-setting="' + key + '"]');
       if (key === "language") control.value = effective(key);
       else {
@@ -532,20 +556,21 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
       if (prop in perf) select.value = perf[prop];
       syncSettingsControlBusy(select, busy);
     });
-    for (const hkKey of ["launchpadHotkey"]) {
+    for (const hkKey of ["launchpadHotkey", "globalSearchHotkey"]) {
       const btn = root.querySelector(`[data-hotkey-capture="${hkKey}"]`);
       const clearBtn = root.querySelector(`[data-hotkey-clear="${hkKey}"]`);
       const resetBtn = root.querySelector(`[data-hotkey-reset="${hkKey}"]`);
       const val = effective(hkKey) ?? DEFAULT_HOTKEYS[hkKey];
       const listening = capturingHotkey === hkKey;
+      const hkBusy = busy || (hkKey === "globalSearchHotkey" && !effective("globalSearchEnabled"));
       if (btn) {
         btn.textContent = listening ? t.hotkeyListening : val || t.hotkeyDisabled;
         btn.classList.toggle("is-capturing", listening);
         btn.classList.toggle("is-empty", !listening && !val);
-        syncSettingsControlBusy(btn, busy);
+        syncSettingsControlBusy(btn, hkBusy);
       }
-      if (clearBtn) syncSettingsControlBusy(clearBtn, busy || !val);
-      if (resetBtn) syncSettingsControlBusy(resetBtn, busy || val === DEFAULT_HOTKEYS[hkKey]);
+      if (clearBtn) syncSettingsControlBusy(clearBtn, hkBusy || !val);
+      if (resetBtn) syncSettingsControlBusy(resetBtn, hkBusy || val === DEFAULT_HOTKEYS[hkKey]);
     }
     const addGameBtn = $('[data-settings-action="chooseGame"]');
     const games = Array.isArray(state.gamePrograms) ? state.gamePrograms : [];
@@ -716,6 +741,8 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
       ...message,
       gamePrograms: Array.isArray(message.gamePrograms) ? [...message.gamePrograms] : [],
       launchpadHotkey: Object.hasOwn(message, "launchpadHotkey") ? message.launchpadHotkey : DEFAULT_HOTKEYS.launchpadHotkey,
+      globalSearchEnabled: Object.hasOwn(message, "globalSearchEnabled") ? message.globalSearchEnabled : true,
+      globalSearchHotkey: Object.hasOwn(message, "globalSearchHotkey") ? message.globalSearchHotkey : DEFAULT_HOTKEYS.globalSearchHotkey,
       clipboardHotkey: Object.hasOwn(message, "clipboardHotkey") ? message.clipboardHotkey : DEFAULT_HOTKEYS.clipboardHotkey,
       screenshotHotkey: Object.hasOwn(message, "screenshotHotkey") ? message.screenshotHotkey : DEFAULT_HOTKEYS.screenshotHotkey,
       backupStatus: message.backupStatus || "",
@@ -730,6 +757,8 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
         autostart: message.autostart,
         updateReminders: false,
         launchpadHotkey: state.launchpadHotkey,
+        globalSearchEnabled: state.globalSearchEnabled,
+        globalSearchHotkey: state.globalSearchHotkey,
         clipboardHotkey: state.clipboardHotkey,
         screenshotHotkey: state.screenshotHotkey,
       };
@@ -822,7 +851,7 @@ export function mountApplicationSettings(host, { bridge, theme = null, onBack = 
       return;
     }
     const key = event.target.dataset.setting;
-    if (!["language", "autostart"].includes(key)) return;
+    if (!["language", "autostart", "globalSearchEnabled"].includes(key)) return;
     if (event.target.getAttribute("aria-disabled") === "true") {
       sync();
       return;

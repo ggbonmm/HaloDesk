@@ -30,6 +30,8 @@ test('独立设置模块验证固定快照，不接受旧更新协议或凭据',
   assert.equal(isApplicationSettingsSnapshot({...message,launchpadHotkey:'Alt+Space',clipboardHotkey:'Ctrl+Shift+V',screenshotHotkey:'Alt+A'}),true,'全局快捷键可选字段兼容');
   assert.equal(isApplicationSettingsSnapshot({...message,launchpadHotkey:''}),true,'空字符串表示禁用该全局快捷键');
   assert.equal(isApplicationSettingsSnapshot({...message,launchpadHotkey:'Space'}),false,'缺少修饰键的全局快捷键必须拒绝');
+  assert.equal(isApplicationSettingsSnapshot({...message,globalSearchEnabled:false,globalSearchHotkey:'Ctrl+Space'}),true,'全局搜索开关与快捷键可选字段兼容');
+  assert.equal(isApplicationSettingsSnapshot({...message,globalSearchEnabled:'yes'}),false,'全局搜索开关必须为布尔值');
   assert.equal(isApplicationSettingsSnapshot({...message,backupStatus:'exported',backupFileCount:12}),true,'配置备份状态字段兼容');
   assert.match(await readFileSync(new URL('../application-settings.js',import.meta.url),'utf8'),/data-setting="autostart"/);
   assert.match(await readFileSync(new URL('../application-settings.js',import.meta.url),'utf8'),/data-settings-section/);

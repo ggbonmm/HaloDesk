@@ -127,10 +127,11 @@ add_library(lume-screenshot-editor STATIC
   platform/windows/screenshot/screenshot_editor.cpp
   platform/windows/screenshot/screenshot_image.cpp
   platform/windows/screenshot/screenshot_render.cpp
+  platform/windows/screenshot/ocr_engine.cpp
 )
 target_include_directories(lume-screenshot-editor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(lume-screenshot-editor PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-target_link_libraries(lume-screenshot-editor PUBLIC lume-core PRIVATE lume-widget-ui gdiplus comdlg32 comctl32 dwmapi user32 gdi32 ole32)
+target_link_libraries(lume-screenshot-editor PUBLIC lume-core PRIVATE lume-widget-ui gdiplus comdlg32 comctl32 dwmapi user32 gdi32 ole32 runtimeobject)
 lume_enable_native_warnings(lume-screenshot-editor)
 
 add_library(lume-native-clock STATIC
@@ -194,6 +195,12 @@ target_include_directories(lume-countdown-view PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 target_compile_definitions(lume-countdown-view PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(lume-countdown-view PUBLIC lume-widget-window lume-core)
 lume_enable_native_warnings(lume-countdown-view)
+
+add_library(lume-course-schedule-view STATIC platform/windows/course_schedule/course_schedule_view.cpp)
+target_include_directories(lume-course-schedule-view PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(lume-course-schedule-view PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(lume-course-schedule-view PUBLIC lume-widget-window lume-core)
+lume_enable_native_warnings(lume-course-schedule-view)
 
 add_library(lume-spectrum-view STATIC platform/windows/spectrum/spectrum_view.cpp)
 target_include_directories(lume-spectrum-view PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -274,5 +281,14 @@ target_include_directories(lume-native-reminder PUBLIC ${CMAKE_CURRENT_SOURCE_DI
 target_compile_definitions(lume-native-reminder PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
 target_link_libraries(lume-native-reminder PUBLIC lume-core PRIVATE lume-widget-ui gdiplus user32 gdi32 shell32)
 lume_enable_native_warnings(lume-native-reminder)
+
+add_library(lume-global-search STATIC
+  platform/windows/global_search/global_search_window.cpp
+)
+target_include_directories(lume-global-search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(lume-global-search PUBLIC cxx_std_17)
+target_compile_definitions(lume-global-search PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+target_link_libraries(lume-global-search PUBLIC lume-core PRIVATE user32 gdi32 shell32 ole32 comctl32)
+lume_enable_native_warnings(lume-global-search)
 
 add_subdirectory(platform/windows/taskbar)

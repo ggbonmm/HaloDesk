@@ -29,6 +29,9 @@ export const initialState = () => ({
   countdown:{enabled:false,running:false,locked:false,material:"frosted-glass",width:400,height:190,style:"1",color:"#ffffff",accent:"#ffffff",
     preset:"springFestival",title:"春节",date:0,yearly:false,mode:"down",days:0,set:false,instance:1,instances:1},
   countdownStatus:"loading",countdownError:"",countdownLoadStatus:"fresh",countdownMaterialStatus:"inactive",
+  courseSchedule:{enabled:false,running:false,locked:false,material:"frosted-glass",width:400,height:190,
+    semesterStartDay:0,remindEnabled:true,remindMinutes:15,courses:[]},
+  courseScheduleStatus:"loading",courseScheduleError:"",courseScheduleLoadStatus:"fresh",courseScheduleMaterialStatus:"inactive",
   moments:{enabled:false,running:false,locked:false,material:"frosted-glass",width:400,height:190,style:"1",interval:8,shuffle:false,items:[],instance:1,instances:1},
   momentsStatus:"loading",momentsError:"",momentsLoadStatus:"fresh",momentsMaterialStatus:"inactive",
   performanceStatus:"loading",
@@ -99,6 +102,7 @@ const views = [
   "deviceBattery",
   "pomodoro",
   "countdown",
+  "courseSchedule",
   "moments",
   "spectrum",
   "almanac",
@@ -204,7 +208,7 @@ export function reduce(state, event) {
       if (event.scope === "todayTodo") return {...state,todayTodoStatus:"saving"};
       if (event.scope === "performance") return {...state,performanceStatus:"saving"};
       if (event.scope === "deviceBattery") return {...state,deviceBatteryStatus:"saving"};
-      if (["pomodoro","countdown","moments"].includes(event.scope)) return {...state,[`${event.scope}Status`]:"saving"};
+      if (["pomodoro","countdown","moments","courseSchedule"].includes(event.scope)) return {...state,[`${event.scope}Status`]:"saving"};
       if (event.scope === "spectrum") return {...state,spectrumStatus:"saving"};
       if (event.scope === "calendar") return { ...state, calendarStatus:"saving" };
       return { ...state, status: "saving" };
@@ -219,10 +223,10 @@ export function reduce(state, event) {
       if (event.scope === "todayTodo") return {...state,todayTodoStatus:"unavailable"};
       if (event.scope === "performance") return {...state,performanceStatus:"unavailable",resourceSnapshot:null};
       if (event.scope === "deviceBattery") return {...state,deviceBatteryStatus:"unavailable"};
-      if (["pomodoro","countdown","moments"].includes(event.scope)) return {...state,[`${event.scope}Status`]:"unavailable"};
+      if (["pomodoro","countdown","moments","courseSchedule"].includes(event.scope)) return {...state,[`${event.scope}Status`]:"unavailable"};
       if (event.scope === "spectrum") return {...state,spectrumStatus:"unavailable"};
       if (event.scope === "calendar") return { ...state, calendarStatus:"unavailable" };
-      if (event.scope === "all") return { ...state, status:"unavailable",...unavailableIslandState(),...unavailableSystemFeatureState(),radialStatus:"unavailable",dockStatus:"unavailable",calendarStatus:"unavailable",performanceStatus:"unavailable",deviceBatteryStatus:"unavailable",pomodoroStatus:"unavailable",countdownStatus:"unavailable",momentsStatus:"unavailable",resourceSnapshot:null,spectrumStatus:"unavailable",almanacStatus:"unavailable",todayTodoStatus:"unavailable",weatherStatus:"unavailable",organizerStatus:"unavailable",wallpaperStatus:"unavailable",wallpaperRequestRevision:null,
+      if (event.scope === "all") return { ...state, status:"unavailable",...unavailableIslandState(),...unavailableSystemFeatureState(),radialStatus:"unavailable",dockStatus:"unavailable",calendarStatus:"unavailable",performanceStatus:"unavailable",deviceBatteryStatus:"unavailable",pomodoroStatus:"unavailable",countdownStatus:"unavailable",courseScheduleStatus:"unavailable",momentsStatus:"unavailable",resourceSnapshot:null,spectrumStatus:"unavailable",almanacStatus:"unavailable",todayTodoStatus:"unavailable",weatherStatus:"unavailable",organizerStatus:"unavailable",wallpaperStatus:"unavailable",wallpaperRequestRevision:null,
         organizerPending:null,wallpaperEngagement:emptyWallpaperEngagement(state.wallpaperEngagement.revision) };
       return { ...state, status: "unavailable" };
     case "host": {
@@ -301,7 +305,7 @@ export function reduce(state, event) {
             approximateLocation:m.approximateLocation??false,
             source:m.source,fetchedAt:m.fetchedAt,sourceUpdatedAt:m.sourceUpdatedAt,validAt:m.validAt,remainingDay:m.remainingDay}};
       }
-      if(["pomodoro-state","countdown-state","moments-state","deviceBattery-state"].includes(m.type)) {
+      if(["pomodoro-state","countdown-state","moments-state","deviceBattery-state","courseSchedule-state"].includes(m.type)) {
         const scope=m.type.slice(0,-"-state".length);
         const pending=state[`${scope}Status`]==="saving" && m.result==="snapshot";
         const {version,type,materialStatus,loadStatus,error,result,saved,...values}=m;
