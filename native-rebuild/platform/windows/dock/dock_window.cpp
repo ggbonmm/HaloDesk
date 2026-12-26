@@ -1544,12 +1544,12 @@ struct DockWindow::Impl {
                 iconCanvas->Ellipse(ringRect, 0x14171f, .92f);
                 iconCanvas->Ellipse(badgeRect, 0xff3b30, .95f + static_cast<float>(phase) * .05f);
             }
-            if (ShowRunningDot && item.running) {
+            if constexpr (ShowRunningDot) { if (item.running) {
                 // Small, quiet running dot centred in the margin below the icon.
                 const float dotY = item.progress >= 0.f ? bottom + 9.f : bottom + 5.5f;
                 iconCanvas->Rounded(Physical({left + size / 2 - 1.75f, dotY, 3.5f, 3.5f}), 1.75f,
                                     trayStatus.lightTheme ? 0x1e293b : 0xffffff, .7f);
-            }
+            } }
         };
         if (item.window) {
             const auto cover = item.kind == dock::Kind::Window && ports.cover ? ports.cover(item) : nullptr;
