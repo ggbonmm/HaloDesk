@@ -364,6 +364,8 @@ void CheckReminderHistory() {
         Pump(200);
         ClickMiddle(session.Handle());
         Check(opened == 1, "clicking the update popup opens the update settings callback once");
+        Check(Json::parse(files.values.at(path))["entries"].empty(),
+            "opening a popup removes its history row; only unopened notices stay");
         Saved(session, "updateEnabled", false);
         Check(!session.UpdateRemindersEnabled() && !session.ShowUpdateNotice("9.3.1"),
             "turning off update reminders blocks future popups");
@@ -371,8 +373,8 @@ void CheckReminderHistory() {
         Saved(session, "waterEnabled", true);
         Advance(session, context, 15);
         const auto updated = Json::parse(files.values.at(path));
-        Check(updated["entries"].size() == 2 && updated["entries"][0]["kind"] == "water" &&
-            updated["entries"][1] == history["entries"][0], "history includes the newest care reminder first");
+        Check(updated["entries"].size() == 1 && updated["entries"][0]["kind"] == "water",
+            "an unopened care reminder stays in history after the opened update row is gone");
     }
     {
         shell::DynamicIslandSession session(GetModuleHandleW(nullptr), options, &files);
@@ -381,14 +383,14 @@ void CheckReminderHistory() {
         Saved(session, "updateEnabled", true);
         Check(session.ShowUpdateNotice("9.3.1"), "enabling update reminders allows the next popup");
         const auto updated = Json::parse(files.values.at(path));
-        Check(updated["entries"].size() == 3 && updated["entries"][0]["kind"] == "update" &&
-            updated["entries"][1] == history["entries"][0] && updated["entries"][2] == history["entries"][1],
+        Check(updated["entries"].size() == 2 && updated["entries"][0]["kind"] == "update" &&
+            updated["entries"][1] == history["entries"][0],
             "reopening the island reloads history and keeps it when appending a new reminder");
         session.HandlePage(PageCommand::IslandDisable);
         session.RecordPomodoroReminder(pomodoro::Phase::Focus);
         session.RecordPomodoroReminder(pomodoro::Phase::ShortBreak);
         const auto withPomodoro = Json::parse(files.values.at(path))["entries"];
-        Check(withPomodoro.size() == 5 && withPomodoro[0]["kind"] == "pomodoro" &&
+        Check(withPomodoro.size() == 4 && withPomodoro[0]["kind"] == "pomodoro" &&
             withPomodoro[1]["kind"] == "pomodoro" && withPomodoro[0]["title"] != withPomodoro[1]["title"],
             "audible focus and rest completions can be recorded with the island closed");
         session.RecordTodoReminder(L"Calendar task", L"12:30", "task-17");
@@ -397,18 +399,18 @@ void CheckReminderHistory() {
     }
     auto older = Json::parse(files.values.at(path));
     const auto oldRow = older["entries"].back();
-    while (older["entries"].size() < 25) older["entries"].push_back(oldRow);
+    while (older["entries"].size() < 105) older["entries"].push_back(oldRow);
     files.values[path] = older.dump();
     {
         shell::DynamicIslandSession session(GetModuleHandleW(nullptr), options, &files);
         Check(session.Restore(), "restore an existing oversized history");
         const auto trimmed = Json::parse(files.values.at(path))["entries"];
-        Check(trimmed.size() == 20 && trimmed[0] == older["entries"][0] &&
-            trimmed[19] == older["entries"][19], "migration keeps the newest twenty rows and prunes the file");
+        Check(trimmed.size() == 100 && trimmed[0] == older["entries"][0] &&
+            trimmed[99] == older["entries"][99], "migration keeps the newest hundred rows and prunes the file");
         session.RecordTodoReminder(L"Newest", L"12:31", "task-18");
         const auto appended = Json::parse(files.values.at(path))["entries"];
-        Check(appended.size() == 20 && appended[0]["taskId"] == "task-18" && appended[19] == trimmed[18],
-            "adding a twenty-first reminder evicts the oldest");
+        Check(appended.size() == 100 && appended[0]["taskId"] == "task-18" && appended[99] == trimmed[98],
+            "adding a reminder past the cap evicts the oldest");
         session.Open();
         Pump(320);
         ClickHistory(session.Handle(), 110, 14);
@@ -424,11 +426,14 @@ void CheckReminderHistory() {
         files.fail = false;
         ClickHistory(session.Handle(), panelWidth - 39, 92);
         const auto remaining = Json::parse(files.values.at(path))["entries"];
-        Check(remaining.size() == 19 && remaining[0]["taskId"] == "task-17" && openedTask.empty(),
+        Check(remaining.size() == 99 && remaining[0]["taskId"] == "task-17" && openedTask.empty(),
             "deleting one row removes just that entry durably");
         Pump(200);
         ClickHistory(session.Handle(), 100, 92);
         Check(openedTask == "task-17", "clicking the remaining to-do opens the task restored from history");
+        const auto afterOpen = Json::parse(files.values.at(path))["entries"];
+        Check(afterOpen.size() == 98 && afterOpen[0]["kind"] == "pomodoro",
+            "opening an entry from history removes that entry durably");
     }
 }
 void Scenario() {

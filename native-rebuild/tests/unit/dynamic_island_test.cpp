@@ -1394,13 +1394,17 @@ void CheckNotificationSurface(){
           "stopping drops pending notification content and callbacks");
     {
         unsigned firstCalls=0,latestCalls=0,otherCalls=0;
+        unsigned olderOpened=0,latestOpened=0,otherOpened=0;
         IslandNotification older{"qq:older",L"QQ",L"上一条消息",[&]{++firstCalls;},"qq","qq"};
         IslandNotification latest{"qq:latest",L"QQ",L"最新消息",[&]{++latestCalls;},"qq","qq"};
         IslandNotification other{"wechat:latest",L"微信",L"另一应用提醒",[&]{++otherCalls;},"wechat","wechat"};
+        older.opened=[&]{++olderOpened;};latest.opened=[&]{++latestOpened;};other.opened=[&]{++otherOpened;};
         Check(window.ShowNotification(older)&&window.ShowNotification(latest),"a new notification from the same app refreshes its current capsule");
         window.Settle();Click(window.Handle(),170,30);window.Settle();
         Check(firstCalls==0&&latestCalls==1&&!(GetWindowLongPtrW(window.Handle(),GWL_EXSTYLE)&WS_EX_TOPMOST),
               "same-app refresh activates only the latest callback with no stale capsule left in the queue");
+        Check(olderOpened==0&&latestOpened==1,
+              "opening a coalesced capsule marks only the shown message read, not the replaced one");
         Check(window.ShowNotification(older)&&window.ShowNotification(other)&&window.ShowNotification(latest),
               "refreshing one application's capsule preserves another application's queued notification");
         window.Settle();Click(window.Handle(),170,30);window.Settle();
@@ -1446,7 +1450,9 @@ void CheckNotificationSurface(){
     IslandWindow detailWindow(GetModuleHandleW(nullptr),{},[&]{return allowed&&AllowIslandNotificationState(systemState,false);});
     Check(detailWindow.Start(prefs,display),"a clean island starts for care and weather detail checks");detailWindow.Settle();
     for(const auto* key:{"water","stand","sleep","severe","rain","temperature"}){
+        unsigned detailOpened=0;
         IslandNotification reminder{std::string("detail:")+key,L"完整提醒",L"这条提醒应在灵动岛内显示完整内容，不打开设置页面。",{},key};
+        reminder.opened=[&]{++detailOpened;};
         Check(detailWindow.ShowNotification(reminder),"every care and weather reminder can show its native capsule");detailWindow.Settle();
         Click(detailWindow.Handle(),170,30);detailWindow.Settle();
         RECT detail{};GetClientRect(detailWindow.Handle(),&detail);
@@ -1463,8 +1469,9 @@ void CheckNotificationSurface(){
         const auto imageName=std::wstring(L"notification-")+std::wstring(key,key+std::char_traits<char>::length(key))+L"-expanded.png";
         SaveFrame(detailWindow.Frame(),imageName.c_str());
         const auto reminderPixels=detailWindow.Frame().pixels;
+        Check(detailOpened==1,"expanding a reminder into its detail page marks it read once");
         Click(detailWindow.Handle(),202,100);detailWindow.Settle();
-        Check(detailWindow.Expanded(),"clicking message text does not dismiss the detail page");
+        Check(detailWindow.Expanded()&&detailOpened==1,"clicking message text does not dismiss the detail page or re-read it");
         Click(detailWindow.Handle(),374,27);detailWindow.Settle();
         Check(!detailWindow.Expanded()&&!(GetWindowLongPtrW(detailWindow.Handle(),GWL_EXSTYLE)&WS_EX_TOPMOST)&&activated==6,
               "the close control dismisses reminder details and restores the configured desktop layer");
