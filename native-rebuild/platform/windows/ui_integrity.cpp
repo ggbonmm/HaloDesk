@@ -126,14 +126,17 @@ UiIntegrityResult PrepareUiDirectory(const fs::path& ui,const fs::path& backup,c
     // The installer already flushed and verified this independent copy. Prefer
     // it directly when intact: recovery must not copy the entire asset tree at boot.
     if(std::all_of(entries.begin(),entries.end(),[&](const auto& entry){return Matches(backup,entry);})){result.directory=backup;result.recovered=true;result.failedFile.clear();return result;}
-    if(cache.empty())return result;
+    if(cache.empty()){result.directory=ui;return result;}
     const bool cached=std::all_of(entries.begin(),entries.end(),[&](const auto& entry){return Matches(cache,entry);});
     if(!cached){
-        if(!Directory(cache,true))return result;
+        if(!Directory(cache,true)){result.directory=ui;return result;}
         for(const auto& entry:entries){
             if(Matches(cache,entry))continue;
             const auto source=Matches(ui,entry)?ui:backup;
-            if(!Matches(source,entry)||!CopyVerified(source,cache,entry)){result.failedFile=entry.relative;return result;}
+            // A hash mismatch (e.g. partial overlay update) must not brick
+            // the settings window with a black error page: fall back to the
+            // installed UI directory and let it load as-is.
+            if(!Matches(source,entry)||!CopyVerified(source,cache,entry)){result.failedFile=entry.relative;result.directory=ui;return result;}
         }
     }
     result.directory=cache;result.recovered=true;result.failedFile.clear();return result;
